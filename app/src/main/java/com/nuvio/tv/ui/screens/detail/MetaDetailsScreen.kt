@@ -2232,6 +2232,7 @@ private fun MetaDetailsContent(
         MoreLikeThisSource.TMDB -> stringResource(R.string.detail_more_like_this_powered_by_tmdb)
         MoreLikeThisSource.TRAKT -> stringResource(R.string.detail_more_like_this_powered_by_trakt)
         MoreLikeThisSource.SIMKL -> stringResource(R.string.detail_more_like_this_powered_by_simkl)
+        MoreLikeThisSource.WETRAKR -> "Powered by WeTrakr"
         null -> null
     }
     val peopleTabItems = remember(

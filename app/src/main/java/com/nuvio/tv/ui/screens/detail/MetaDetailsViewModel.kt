@@ -39,6 +39,7 @@ import com.nuvio.tv.core.tracking.toggleTrackingMembershipSelection
 import com.nuvio.tv.domain.model.MDBListRatings
 import com.nuvio.tv.domain.model.MDBListSettings
 import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.NextToWatch
 import com.nuvio.tv.domain.model.TmdbSettings
@@ -135,6 +136,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val traktSettingsDataStore: TraktSettingsDataStore,
     private val simklRelatedService: com.nuvio.tv.data.simkl.SimklRelatedService,
     private val simklAuthRepository: com.nuvio.tv.data.simkl.SimklAuthRepository,
+    private val weTrakrRelatedService: com.nuvio.tv.data.wetrakr.WeTrakrRelatedService,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val episodeShuffleStore: com.nuvio.tv.data.local.EpisodeShuffleStore,
     private val episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffle,
@@ -1451,7 +1453,9 @@ class MetaDetailsViewModel @Inject constructor(
     private fun loadMoreLikeThisAsync(meta: Meta) {
         moreLikeThisJob?.cancel()
         moreLikeThisJob = viewModelScope.launch {
-            val source = when {
+            var effectiveSource = when {
+                moreLikeThisSourcePreference == com.nuvio.tv.data.local.MoreLikeThisSourcePreference.WETRAKR ->
+                    MoreLikeThisSource.WETRAKR
                 shouldLoadSimklMoreLikeThis() -> MoreLikeThisSource.SIMKL
                 shouldLoadTraktMoreLikeThis(meta) -> MoreLikeThisSource.TRAKT
                 else -> {
@@ -1464,7 +1468,49 @@ class MetaDetailsViewModel @Inject constructor(
                 }
             }
 
-            val rawRecommendations = when (source) {
+            suspend fun fetchTmdbFallback(): List<MetaPreview> {
+                val settings = tmdbSettingsDataStore.settings.first()
+                if (!shouldLoadMoreLikeThis(settings)) return emptyList()
+                val tmdbContentType = resolveTmdbContentType(meta)
+                val tmdbLookupType = tmdbContentType.toApiString()
+                val tmdbId = tmdbService.ensureTmdbId(meta.id, tmdbLookupType, fallbackImdbId = meta.imdbId)
+                    ?: tmdbService.ensureTmdbId(itemId, itemType, fallbackImdbId = meta.imdbId)
+                if (tmdbId.isNullOrBlank()) return emptyList()
+                return runCatching {
+                    tmdbMetadataService.fetchMoreLikeThis(
+                        tmdbId = tmdbId,
+                        contentType = tmdbContentType,
+                        language = settings.language
+                    )
+                }.getOrElse {
+                    Log.w(TAG, "Failed to load More like this for ${meta.id}: ${it.message}")
+                    emptyList()
+                }
+            }
+
+            val rawRecommendations = when (effectiveSource) {
+                MoreLikeThisSource.WETRAKR -> {
+                    val weTrakrItems = if (runCatching { weTrakrRelatedService.isAvailable() }.getOrDefault(false)) {
+                        runCatching {
+                            weTrakrRelatedService.getRelated(meta = meta, fallbackItemId = itemId)
+                        }.getOrElse {
+                            Log.w(TAG, "Failed to load WeTrakr related titles for ${meta.id}: ${it.message}")
+                            emptyList()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    if (weTrakrItems.isNotEmpty()) {
+                        weTrakrItems
+                    } else {
+                        val fallback = fetchTmdbFallback()
+                        if (fallback.isNotEmpty()) {
+                            effectiveSource = MoreLikeThisSource.TMDB
+                        }
+                        fallback
+                    }
+                }
+
                 MoreLikeThisSource.TRAKT -> {
                     runCatching {
                         traktRelatedService.getRelated(
@@ -1530,7 +1576,7 @@ class MetaDetailsViewModel @Inject constructor(
                 if (state.meta == null || state.meta.id == meta.id) {
                     state.copy(
                         moreLikeThis = recommendations,
-                        moreLikeThisSource = source.takeIf { recommendations.isNotEmpty() }
+                        moreLikeThisSource = effectiveSource.takeIf { recommendations.isNotEmpty() }
                     )
                 } else {
                     state

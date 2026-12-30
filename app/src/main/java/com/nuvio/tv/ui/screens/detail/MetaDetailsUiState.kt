@@ -19,7 +19,8 @@ import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 enum class MoreLikeThisSource {
     TMDB,
     TRAKT,
-    SIMKL
+    SIMKL,
+    WETRAKR
 }
 
 enum class CommentsMode {

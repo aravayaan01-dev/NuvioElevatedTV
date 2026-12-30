@@ -264,6 +264,10 @@ internal fun settingsSearchCatalogue(
             "Trakt Client ID (1-slot multi-device)",
             "Paste your own Trakt Client ID so your TV, Desktop, and other devices share 1 connected app slot on Trakt."
         )
+        row(
+            "WeTrakr",
+            "Sync watched history, lists, ratings, playback progress, and More Like This with WeTrakr."
+        )
     }
     group(SettingsCategory.APPEARANCE) {
         row(R.string.appearance_amoled_mode, R.string.appearance_amoled_mode_subtitle)

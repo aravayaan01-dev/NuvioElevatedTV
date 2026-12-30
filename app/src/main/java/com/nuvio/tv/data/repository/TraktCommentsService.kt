@@ -103,19 +103,23 @@ class TraktCommentsService @Inject constructor(
         val traktPage = traktPageResult.getOrNull()
         val extras = interleaveTwo(wetrakrComments, tmdbReviews, firstStep = 2)
         if (traktPage == null) {
-            if (extras.isNotEmpty()) {
+            val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
+            val filteredWeTrakr = if (traktEnabled) wetrakrComments else wetrakrComments.filterNot { it.sourceOrigin.equals("trakt", ignoreCase = true) }
+            val fallbackExtras = interleaveTwo(filteredWeTrakr, tmdbReviews, firstStep = 2)
+            if (fallbackExtras.isNotEmpty()) {
                 return@coroutineScope TraktCommentsPage(
-                    items = extras,
+                    items = fallbackExtras,
                     currentPage = page,
                     pageCount = if (wetrakrComments.size >= 20) page + 1 else page,
-                    itemCount = extras.size
+                    itemCount = fallbackExtras.size
                 )
             }
             throw traktPageResult.exceptionOrNull()
                 ?: IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_comments_error_request_failed))
         }
         if (extras.isEmpty()) return@coroutineScope traktPage
-        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews)
+        val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
+        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews, allowWeTrakrTraktOrigin = traktEnabled)
         TraktCommentsPage(
             items = merged,
             currentPage = traktPage.currentPage,
@@ -146,11 +150,15 @@ class TraktCommentsService @Inject constructor(
     private fun interleaveComments(
         traktItems: List<TraktCommentReview>,
         wetrakrItems: List<TraktCommentReview>,
-        tmdbItems: List<TraktCommentReview>
+        tmdbItems: List<TraktCommentReview>,
+        allowWeTrakrTraktOrigin: Boolean
     ): List<TraktCommentReview> {
         val seenText = HashSet<String>(traktItems.size)
         traktItems.forEach { seenText.add(it.comment.trim().lowercase().take(80)) }
         val uniqueWeTrakr = wetrakrItems.filter {
+            if (!allowWeTrakrTraktOrigin && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
+                return@filter false
+            }
             if (traktItems.isNotEmpty() && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
                 return@filter false
             }

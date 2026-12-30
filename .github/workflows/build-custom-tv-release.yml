@@ -118,6 +118,7 @@ jobs:
           if [ -n "$SEEKR_API_KEY" ]; then echo "SEEKR_API_KEY=$SEEKR_API_KEY" >> local.properties; fi
           if [ -n "$WETRAKR_CLIENT_ID" ]; then echo "WETRAKR_CLIENT_ID=$WETRAKR_CLIENT_ID" >> local.properties; fi
           echo "INTRODB_API_URL=https://api.introdb.app/" >> local.properties
+          echo "IMDB_RATINGS_API_BASE_URL=https://seriesgraph.com/" >> local.properties
           echo "DOVI_NATIVE_ENABLED=true" >> local.properties
           echo "DOVI_EXTRACTOR_HOOK_READY=true" >> local.properties
           echo "DOVI_ENABLE_REAL_LINK=true" >> local.properties

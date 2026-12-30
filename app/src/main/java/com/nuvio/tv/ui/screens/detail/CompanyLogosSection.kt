@@ -58,8 +58,10 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil3.BitmapImage
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.nuvio.tv.domain.model.MetaCompany
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -255,12 +257,17 @@ private fun CompanyLogoCard(
             ImageRequest.Builder(context)
                 .data(logo)
                 .crossfade(true)
+                .allowHardware(false)
                 .size(width = logoWidthPx, height = logoHeightPx)
                 .build()
         }
     }
     var logoLoadFailed by remember(company.logo) { mutableStateOf(false) }
-    val focusZoomEnabled = com.nuvio.tv.ui.components.LocalFocusZoomEnabled.current
+    var useLightCard by remember(company.logo) { mutableStateOf(false) }
+    val cardShape = remember { RoundedCornerShape(NuvioTheme.radii.sm) }
+    val cardSurfaceColor = if (useLightCard) Color(0xFFE2E6EC) else Color(0xFF1C2029)
+    val focusedSurfaceColor = if (useLightCard) Color(0xFFEEF1F5) else Color(0xFF282E3A)
+    var isFocused by remember { mutableStateOf(false) }
 
     Card(
         onClick = {
@@ -286,37 +293,40 @@ private fun CompanyLogoCard(
                 }
             }
             .onFocusChanged { state ->
+                isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             },
-        shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
+        shape = CardDefaults.shape(shape = cardShape),
         colors = CardDefaults.colors(
-            containerColor = Color.White,
-            focusedContainerColor = Color.White
+            containerColor = cardSurfaceColor,
+            focusedContainerColor = focusedSurfaceColor
         ),
         border = CardDefaults.border(
-            focusedBorder = if (focusZoomEnabled) {
-                Border.None
-            } else {
-                Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.sm)
-                )
-            }
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = cardShape
+            )
         ),
-        scale = CardDefaults.scale(focusedScale = if (focusZoomEnabled) com.nuvio.tv.ui.components.LocalFocusZoomLevel.current.scale else 1.03f)
+        scale = CardDefaults.scale(focusedScale = 1.05f)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(NuvioTheme.spacing.huge)
-                .clip(RoundedCornerShape(NuvioTheme.radii.sm))
-                .background(Color.White),
-        contentAlignment = Alignment.Center
+                .clip(cardShape)
+                .background(if (isFocused) focusedSurfaceColor else cardSurfaceColor),
+            contentAlignment = Alignment.Center
         ) {
             if (logoModel != null && !logoLoadFailed) {
                 AsyncImage(
                     model = logoModel,
                     contentDescription = company.name,
+                    onSuccess = { state ->
+                        val img = state.result.image
+                        if (img is BitmapImage) {
+                            useLightCard = isDarkLogoBitmap(img.bitmap)
+                        }
+                    },
                     onError = { logoLoadFailed = true },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -327,7 +337,7 @@ private fun CompanyLogoCard(
                 Text(
                     text = company.name,
                     style = MaterialTheme.typography.labelLarge,
-                    color = NuvioTheme.extendedColors.textSecondary,
+                    color = if (useLightCard) Color(0xFF1C2029) else Color.White.copy(alpha = 0.9f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg)
@@ -336,3 +346,28 @@ private fun CompanyLogoCard(
         }
     }
 }
+
+private fun isDarkLogoBitmap(bitmap: android.graphics.Bitmap): Boolean = runCatching {
+    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return@runCatching false
+    val stepX = (bitmap.width / 24).coerceAtLeast(1)
+    val stepY = (bitmap.height / 12).coerceAtLeast(1)
+    var totalLum = 0.0
+    var count = 0
+    var y = 0
+    while (y < bitmap.height) {
+        var x = 0
+        while (x < bitmap.width) {
+            val px = bitmap.getPixel(x, y)
+            if (android.graphics.Color.alpha(px) >= 80) {
+                val r = android.graphics.Color.red(px)
+                val g = android.graphics.Color.green(px)
+                val b = android.graphics.Color.blue(px)
+                totalLum += (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                count++
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+    count > 0 && (totalLum / count) < 0.42
+}.getOrDefault(false)

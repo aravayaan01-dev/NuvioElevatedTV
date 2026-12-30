@@ -5,13 +5,23 @@ package com.nuvio.tv.ui.screens.settings
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,19 +34,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,8 +61,10 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.ui.util.rememberRawSvgPainter
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.CustomTrackingKeys
@@ -740,58 +759,64 @@ internal fun TrackingSettingsOverview(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "tracking_accounts") {
-                    SettingsGroupCard(
-                        title = stringResource(R.string.tracking_accounts_title),
-                        subtitle = stringResource(R.string.tracking_accounts_subtitle)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SettingsActionRow(
-                            title = stringResource(R.string.trakt_name),
-                            subtitle = traktPresentation.subtitle,
-                            value = traktPresentation.value,
-                            valueColor = traktPresentation.color,
-                            leadingRawIconRes = R.raw.trakt_tv_favicon,
-                            leadingArtworkSize = 40.dp,
-                            onClick = onTraktClick,
-                            modifier = Modifier
-                                .focusRequester(traktFocusRequester)
-                                .testTag(TrackingSettingsTestTags.TRAKT_PROVIDER)
-                        )
-                        SettingsActionRow(
-                            title = stringResource(R.string.simkl_name),
-                            subtitle = simklPresentation.subtitle,
-                            value = simklPresentation.value,
-                            valueColor = simklPresentation.color,
-                            leadingRawIconRes = R.raw.simkl_tv_glyph,
-                            leadingArtworkSize = 40.dp,
-                            onClick = onSimklClick,
-                            modifier = Modifier
-                                .focusRequester(simklFocusRequester)
-                                .testTag(TrackingSettingsTestTags.SIMKL_PROVIDER)
-                        )
-                        SettingsActionRow(
-                            title = stringResource(R.string.mdblist_name),
-                            subtitle = mdbListPresentation.subtitle,
-                            value = mdbListPresentation.value,
-                            valueColor = mdbListPresentation.color,
-                            leadingRawIconRes = R.raw.mdblist_logo,
-                            leadingArtworkSize = 40.dp,
-                            onClick = onMdbListClick,
-                            modifier = Modifier
-                                .focusRequester(mdbListFocusRequester)
-                                .testTag(TrackingSettingsTestTags.MDBLIST_PROVIDER)
-                        )
-                        SettingsActionRow(
-                            title = stringResource(R.string.wetrakr_name),
-                            subtitle = weTrakrPresentation.subtitle,
-                            value = weTrakrPresentation.value,
-                            valueColor = weTrakrPresentation.color,
-                            leadingRawIconRes = R.raw.wetrakr_icon,
-                            leadingArtworkSize = 40.dp,
-                            onClick = onWeTrakrClick,
-                            modifier = Modifier
-                                .focusRequester(weTrakrFocusRequester)
-                                .testTag(TrackingSettingsTestTags.WETRAKR_PROVIDER)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            TrackingProviderBrandCard(
+                                brand = TrackingDialogBrand.TRAKT,
+                                subtitle = traktPresentation.subtitle,
+                                statusLabel = traktPresentation.value,
+                                statusColor = traktPresentation.color,
+                                onClick = onTraktClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(traktFocusRequester)
+                                    .testTag(TrackingSettingsTestTags.TRAKT_PROVIDER)
+                            )
+                            TrackingProviderBrandCard(
+                                brand = TrackingDialogBrand.SIMKL,
+                                subtitle = simklPresentation.subtitle,
+                                statusLabel = simklPresentation.value,
+                                statusColor = simklPresentation.color,
+                                onClick = onSimklClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(simklFocusRequester)
+                                    .testTag(TrackingSettingsTestTags.SIMKL_PROVIDER)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            TrackingProviderBrandCard(
+                                brand = TrackingDialogBrand.MDBLIST,
+                                subtitle = mdbListPresentation.subtitle,
+                                statusLabel = mdbListPresentation.value,
+                                statusColor = mdbListPresentation.color,
+                                onClick = onMdbListClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(mdbListFocusRequester)
+                                    .testTag(TrackingSettingsTestTags.MDBLIST_PROVIDER)
+                            )
+                            TrackingProviderBrandCard(
+                                brand = TrackingDialogBrand.WETRAKR,
+                                subtitle = weTrakrPresentation.subtitle,
+                                statusLabel = weTrakrPresentation.value,
+                                statusColor = weTrakrPresentation.color,
+                                onClick = onWeTrakrClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(weTrakrFocusRequester)
+                                    .testTag(TrackingSettingsTestTags.WETRAKR_PROVIDER)
+                            )
+                        }
                     }
                 }
                 item(key = "tracking_sources") {
@@ -1059,6 +1084,151 @@ private fun simklConnectionPresentation(state: SimklSettingsUiState): TrackingCo
             value = stringResource(R.string.tracking_status_disconnected),
             color = NuvioTheme.colors.TextSecondary
         )
+    }
+}
+
+@Composable
+private fun TrackingProviderBrandCard(
+    brand: TrackingDialogBrand,
+    subtitle: String,
+    statusLabel: String,
+    statusColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val watermark = when (brand) {
+        TrackingDialogBrand.TRAKT -> rememberRawSvgPainter(R.raw.trakt_tv_favicon, 110.dp)
+        TrackingDialogBrand.SIMKL -> rememberRawSvgPainter(R.raw.simkl_tv_glyph, 110.dp)
+        TrackingDialogBrand.MDBLIST -> rememberRawSvgPainter(R.raw.mdblist_logo, 110.dp)
+        TrackingDialogBrand.WETRAKR -> rememberRawSvgPainter(R.raw.wetrakr_we_white, 110.dp)
+    }
+    Card(
+        onClick = onClick,
+        modifier = modifier.height(112.dp),
+        shape = CardDefaults.shape(cardShape),
+        colors = CardDefaults.colors(
+            containerColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent
+        ),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                shape = cardShape
+            ),
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = cardShape
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1.025f)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(cardShape)
+                .background(brand.cardBrush())
+        ) {
+            Image(
+                painter = watermark,
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 18.dp, bottom = 6.dp)
+                    .size(92.dp)
+                    .alpha(0.08f),
+                contentScale = ContentScale.Fit
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (brand) {
+                        TrackingDialogBrand.TRAKT -> Image(
+                            painter = painterResource(R.drawable.trakt_logo_wordmark),
+                            contentDescription = stringResource(R.string.trakt_name),
+                            modifier = Modifier
+                                .width(84.dp)
+                                .height(30.dp),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart
+                        )
+                        TrackingDialogBrand.SIMKL -> Image(
+                            painter = rememberRawSvgPainter(R.raw.simkl_tv_wordmark, 120.dp),
+                            contentDescription = stringResource(R.string.simkl_name),
+                            modifier = Modifier
+                                .width(114.dp)
+                                .height(26.dp),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart
+                        )
+                        TrackingDialogBrand.MDBLIST -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                painter = rememberRawSvgPainter(R.raw.mdblist_logo, 32.dp),
+                                contentDescription = stringResource(R.string.mdblist_name),
+                                modifier = Modifier.size(30.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                text = stringResource(R.string.mdblist_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        TrackingDialogBrand.WETRAKR -> Image(
+                            painter = rememberRawSvgPainter(R.raw.wetrakr_logo, 150.dp),
+                            contentDescription = stringResource(R.string.wetrakr_name),
+                            modifier = Modifier
+                                .width(142.dp)
+                                .height(30.dp),
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Text(
+                            text = if (statusLabel == stringResource(R.string.tracking_status_connected)) {
+                                subtitle
+                            } else {
+                                statusLabel
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
     }
 }
 

@@ -675,8 +675,8 @@ private fun TrackingConnectedWordmark(
                 .height(30.dp)
             TrackingDialogBrand.MDBLIST -> Modifier.size(40.dp)
             TrackingDialogBrand.WETRAKR -> Modifier
-                .width(126.dp)
-                .height(34.dp)
+                .width(160.dp)
+                .height(35.dp)
         },
         contentScale = ContentScale.Fit,
         alignment = Alignment.CenterStart
@@ -836,7 +836,7 @@ internal enum class TrackingDialogBrand {
     WETRAKR
 }
 
-private fun TrackingDialogBrand.cardBrush(): Brush = when (this) {
+internal fun TrackingDialogBrand.cardBrush(): Brush = when (this) {
     TrackingDialogBrand.TRAKT -> Brush.linearGradient(
         colors = listOf(Color(0xFF7D279B), Color(0xFFD61F56), Color(0xFFF22125))
     )

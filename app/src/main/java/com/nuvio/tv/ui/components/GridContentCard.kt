@@ -85,12 +85,14 @@ fun GridContentCard(
     val globalLandscape = LocalLandscapePosterMode.current
     val effectivePosterShape = if (globalLandscape) PosterShape.LANDSCAPE else item.posterShape
 
+    val isNativelyLandscape = item.posterShape == PosterShape.LANDSCAPE
+
     // Derive card height from item's posterShape aspect ratio while keeping width from posterCardStyle.
     // This ensures grids and rows display landscape/square shapes correctly.
     val cardHeight = when (effectivePosterShape) {
         PosterShape.POSTER -> posterCardStyle.height
         PosterShape.LANDSCAPE -> {
-            val landscapeWidth = if (globalLandscape) posterCardStyle.height else posterCardStyle.width
+            val landscapeWidth = if (globalLandscape && !isNativelyLandscape) posterCardStyle.height else posterCardStyle.width
             landscapeWidth / PosterShape.LANDSCAPE.aspectRatio()
         }
         PosterShape.SQUARE -> posterCardStyle.width
@@ -99,8 +101,6 @@ fun GridContentCard(
     // Items that are already landscape (e.g. More Like This, Collections, Trailers)
     // keep their explicit posterCardStyle width even in global landscape mode.
     // fillMaxWidth only makes sense inside a grid where cells constrain width.
-    val isNativelyLandscape = item.posterShape == PosterShape.LANDSCAPE
-
     val landscapeCardWidth = if (globalLandscape && !isNativelyLandscape) posterCardStyle.height else posterCardStyle.width
 
     val requestCardWidth = landscapeCardWidth

@@ -61,7 +61,7 @@ class WeTrakrRelatedService @Inject constructor(
             rawType = if (movie) "movie" else "series",
             name = name,
             poster = title.poster,
-            posterShape = PosterShape.POSTER,
+            posterShape = PosterShape.LANDSCAPE,
             background = title.backdrop,
             logo = null,
             description = null,

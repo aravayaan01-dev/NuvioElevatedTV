@@ -211,7 +211,7 @@ fun MoreLikeThisSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(androidx.compose.ui.Alignment.End)
-                        .padding(end = 10.dp, top = NuvioTheme.spacing.xxs, bottom = NuvioTheme.spacing.xxs)
+                        .padding(end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.xxs, bottom = NuvioTheme.spacing.xxs)
                 )
             }
     }

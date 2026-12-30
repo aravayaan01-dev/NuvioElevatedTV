@@ -50,7 +50,9 @@ internal fun WeTrakrAccountDialog(
                     state.username ?: stringResource(R.string.wetrakr_account_fallback)
                 ),
                 connectedDescription = stringResource(R.string.wetrakr_tracking_description),
-                statusMessage = state.statusMessage,
+                statusMessage = state.statusMessage ?: state.lastSyncedAtEpochMs?.let {
+                    "Last synced ${formatTime(it)}"
+                },
                 errorMessage = state.errorMessage,
                 isLoading = state.isLoading || state.isSyncing,
                 onDisconnect = onDisconnect,

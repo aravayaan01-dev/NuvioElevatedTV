@@ -533,8 +533,16 @@ private fun CommentModeButton(
                 this.selected = selected
             },
         colors = ButtonDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.Secondary else artworkControlColor(),
-            contentColor = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
+            containerColor = if (selected) NuvioTheme.colors.TextPrimary.copy(alpha = 0.22f) else artworkControlColor(),
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.Background
+        ),
+        border = ButtonDefaults.border(
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = RoundedCornerShape(999.dp)
+            )
         )
     ) {
         Text(text)
@@ -587,7 +595,7 @@ private fun CommentCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (review.review) {
+            if (review.review && review.source != CommentSource.TMDB) {
                 CommentChip(text = stringResource(R.string.detail_comments_badge_review))
             }
 

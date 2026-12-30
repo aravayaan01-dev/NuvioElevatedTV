@@ -574,7 +574,7 @@ object NetworkModule {
         val normalizedBaseUrl = if (rawBaseUrl.isNotBlank()) {
             if (rawBaseUrl.endsWith('/')) rawBaseUrl else "$rawBaseUrl/"
         } else {
-            "http://localhost/"
+            "https://seriesgraph.com/"
         }
         return Retrofit.Builder()
             .baseUrl(normalizedBaseUrl)

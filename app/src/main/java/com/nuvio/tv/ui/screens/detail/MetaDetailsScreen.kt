@@ -2896,7 +2896,9 @@ private fun MetaDetailsContent(
         val showDetailsInfo = hasDetailAdditionalInfo(meta)
         val detailsSectionIndex = orderedDetailSections.indexOfFirst { it.enabled && it.key == TvDetailSectionKey.DETAILS }
         val companiesSectionIndex = orderedDetailSections.indexOfFirst { it.enabled && it.key == TvDetailSectionKey.COMPANIES }
+        val hasCompanySections = meta.networks.isNotEmpty() || meta.productionCompanies.isNotEmpty()
         val detailsBeforeCompanies = showDetailsInfo && detailsSectionIndex >= 0 && companiesSectionIndex > detailsSectionIndex
+        val companiesBeforeDetails = hasCompanySections && companiesSectionIndex >= 0 && detailsSectionIndex > companiesSectionIndex
         orderedDetailSections.forEach { sectionPref ->
             if (!sectionPref.enabled) return@forEach
             when (sectionPref.key) {
@@ -3391,10 +3393,13 @@ private fun MetaDetailsContent(
                                 meta = meta,
                                 isSeries = isSeries,
                                 sectionFocusRequester = detailsSectionFocusRequester,
-                                upFocusRequester = if (shouldShowCommentsSection) {
-                                    commentsRowEntryFocusRequester
-                                } else {
-                                    commentsUpFocusRequester
+                                upFocusRequester = when {
+                                    companiesBeforeDetails && isTvShow && meta.productionCompanies.isNotEmpty() -> productionSectionFocusRequester
+                                    companiesBeforeDetails && isTvShow && meta.networks.isNotEmpty() -> networkSectionFocusRequester
+                                    companiesBeforeDetails && !isTvShow && meta.networks.isNotEmpty() -> networkSectionFocusRequester
+                                    companiesBeforeDetails && !isTvShow && meta.productionCompanies.isNotEmpty() -> productionSectionFocusRequester
+                                    shouldShowCommentsSection -> commentsRowEntryFocusRequester
+                                    else -> commentsUpFocusRequester
                                 },
                                 downFocusRequester = if (companiesSectionIndex > detailsSectionIndex) {
                                     when {

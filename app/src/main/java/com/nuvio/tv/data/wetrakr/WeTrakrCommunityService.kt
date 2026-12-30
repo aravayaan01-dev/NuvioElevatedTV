@@ -80,8 +80,24 @@ class WeTrakrCommunityService @Inject constructor(
         if (response.status != 200) return@withContext emptyList()
 
         val parsed = runCatching { decodeComments(response.body) }.getOrDefault(emptyList())
-        commentsCache[cacheKey] = CachedComments(parsed, System.currentTimeMillis())
-        parsed
+        val balanced = prioritizeOriginalWeTrakr(parsed)
+        commentsCache[cacheKey] = CachedComments(balanced, System.currentTimeMillis())
+        balanced
+    }
+
+    private fun prioritizeOriginalWeTrakr(items: List<TraktCommentReview>): List<TraktCommentReview> {
+        if (items.size <= 1) return items
+        val native = items.filter { it.sourceOrigin.equals("wetrakr", ignoreCase = true) }
+        val imported = items.filterNot { it.sourceOrigin.equals("wetrakr", ignoreCase = true) }
+        if (native.isEmpty() || imported.isEmpty()) return items
+        val out = ArrayList<TraktCommentReview>(items.size)
+        var ni = 0
+        var ii = 0
+        while (ni < native.size || ii < imported.size) {
+            if (ni < native.size) out.add(native[ni++])
+            if (ii < imported.size) out.add(imported[ii++])
+        }
+        return out
     }
 
     suspend fun getCommunityRating(
@@ -233,7 +249,7 @@ class WeTrakrCommunityService @Inject constructor(
     }
 
     private companion object {
-        const val COMMENTS_LIMIT = 20
+        const val COMMENTS_LIMIT = 50
         const val COMMENTS_CACHE_MS = 10L * 60_000L
         const val RATINGS_CACHE_MS = 30L * 60_000L
         const val CACHE_SIZE = 120

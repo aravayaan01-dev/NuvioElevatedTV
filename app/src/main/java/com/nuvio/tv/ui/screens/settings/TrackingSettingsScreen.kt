@@ -120,6 +120,7 @@ fun TrackingSettingsContent(
     }
     val publicTraktCommentsEnabled by CustomTrackingKeys.publicTraktCommentsEnabled.collectAsStateWithLifecycle()
     val wetrakrCommentsEnabled by CustomTrackingKeys.wetrakrCommentsEnabled.collectAsStateWithLifecycle()
+    val commentTranslationLang by CustomTrackingKeys.commentTranslationLang.collectAsStateWithLifecycle()
     val customTraktClientId by CustomTrackingKeys.customTraktClientId.collectAsStateWithLifecycle()
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
     val simklState by simklViewModel.uiState.collectAsStateWithLifecycle()
@@ -147,6 +148,7 @@ fun TrackingSettingsContent(
     var showWatchProgressDialog by remember { mutableStateOf(false) }
     var showDaysCapDialog by remember { mutableStateOf(false) }
     var showMoreLikeThisSourceDialog by remember { mutableStateOf(false) }
+    var showCommentTranslationDialog by remember { mutableStateOf(false) }
     var showRatingSourceDialog by remember { mutableStateOf(false) }
     var showAnimeIdDialog by remember { mutableStateOf(false) }
     var showRewatchModeDialog by remember { mutableStateOf(false) }
@@ -319,6 +321,8 @@ fun TrackingSettingsContent(
         onWetrakrCommentsChanged = { enabled ->
             CustomTrackingKeys.setWetrakrCommentsEnabled(context, enabled)
         },
+        commentTranslationLang = commentTranslationLang,
+        onCommentTranslationClick = { showCommentTranslationDialog = true },
         customTraktClientId = customTraktClientId,
         onTraktClientIdClick = { showTraktClientIdDialog = true }
     )
@@ -662,6 +666,24 @@ fun TrackingSettingsContent(
         SimklRewatchUpgradeDialog(onDismiss = trackingViewModel::dismissRewatchUpgrade)
     }
 
+    if (showCommentTranslationDialog) {
+        SettingsSingleChoiceDialog(
+            title = "Comment translation language",
+            subtitle = "Translate comments into your chosen language. Choose None to keep comments in their original language.",
+            options = CustomTrackingKeys.COMMENT_TRANSLATION_LANGUAGES.map { (code, label) ->
+                SettingsPickerOption(code, label)
+            },
+            selectedValue = commentTranslationLang,
+            onOptionSelected = { code ->
+                CustomTrackingKeys.setCommentTranslationLang(context, code)
+                showCommentTranslationDialog = false
+            },
+            onDismiss = { showCommentTranslationDialog = false },
+            width = 620.dp,
+            maxHeight = 420.dp
+        )
+    }
+
     if (showTraktClientIdDialog) {
         TrackingClientIdDialog(
             title = "Trakt Client ID (1-slot multi-device)",
@@ -719,6 +741,8 @@ internal fun TrackingSettingsOverview(
     onPublicTraktCommentsChanged: (Boolean) -> Unit = {},
     wetrakrCommentsEnabled: Boolean = true,
     onWetrakrCommentsChanged: (Boolean) -> Unit = {},
+    commentTranslationLang: String = "",
+    onCommentTranslationClick: () -> Unit = {},
     customTraktClientId: String = "",
     onTraktClientIdClick: () -> Unit = {}
 ) {
@@ -883,6 +907,14 @@ internal fun TrackingSettingsOverview(
                             enabled = true,
                             onToggle = { onWetrakrCommentsChanged(!wetrakrCommentsEnabled) },
                             modifier = Modifier.testTag("tracking_wetrakr_comments")
+                        )
+                        SettingsActionRow(
+                            title = "Comment translation language",
+                            subtitle = "Auto-translate comments into your selected language, or choose None to keep the original text.",
+                            value = CustomTrackingKeys.commentTranslationLabel(commentTranslationLang),
+                            enabled = true,
+                            onClick = onCommentTranslationClick,
+                            modifier = Modifier.testTag("tracking_comment_translation_lang")
                         )
                         SettingsActionRow(
                             title = "Trakt Client ID (1-slot multi-device)",

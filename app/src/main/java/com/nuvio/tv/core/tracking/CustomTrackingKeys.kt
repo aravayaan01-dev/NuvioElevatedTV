@@ -21,6 +21,24 @@ object CustomTrackingKeys {
     private const val KEY_INCLUDE_NUVIO_LIBRARY = "include_nuvio_library_with_tracker"
     private const val KEY_TMDB_REVIEWS = "tmdb_reviews_enabled"
     private const val KEY_WETRAKR_COMMENTS = "wetrakr_comments_enabled"
+    private const val KEY_COMMENT_TRANSLATION_LANG = "comment_translation_lang"
+
+    val COMMENT_TRANSLATION_LANGUAGES: List<Pair<String, String>> = listOf(
+        "" to "None (original language)",
+        "en" to "English",
+        "hi" to "Hindi",
+        "es" to "Spanish",
+        "fr" to "French",
+        "de" to "German",
+        "it" to "Italian",
+        "pt" to "Portuguese",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+        "zh" to "Chinese",
+        "ar" to "Arabic",
+        "ru" to "Russian",
+        "tr" to "Turkish"
+    )
 
     @Volatile
     private var appContext: Context? = null
@@ -46,6 +64,9 @@ object CustomTrackingKeys {
     private val _wetrakrCommentsEnabled = MutableStateFlow(true)
     val wetrakrCommentsEnabled: StateFlow<Boolean> = _wetrakrCommentsEnabled.asStateFlow()
 
+    private val _commentTranslationLang = MutableStateFlow("")
+    val commentTranslationLang: StateFlow<String> = _commentTranslationLang.asStateFlow()
+
     fun init(context: Context? = null) {
         if (context != null && appContext == null) {
             appContext = context.applicationContext
@@ -61,6 +82,7 @@ object CustomTrackingKeys {
             _includeNuvioLibraryWithTracker.value = false
             _tmdbReviewsEnabled.value = prefs.getBoolean(KEY_TMDB_REVIEWS, true)
             _wetrakrCommentsEnabled.value = prefs.getBoolean(KEY_WETRAKR_COMMENTS, true)
+            _commentTranslationLang.value = prefs.getString(KEY_COMMENT_TRANSLATION_LANG, "").orEmpty().trim()
             initialized = true
         }
     }
@@ -112,6 +134,16 @@ object CustomTrackingKeys {
         prefs(context).edit().putBoolean(KEY_WETRAKR_COMMENTS, enabled).apply()
         _wetrakrCommentsEnabled.value = enabled
     }
+
+    fun setCommentTranslationLang(context: Context, langCode: String) {
+        init(context)
+        val trimmed = langCode.trim().lowercase()
+        prefs(context).edit().putString(KEY_COMMENT_TRANSLATION_LANG, trimmed).apply()
+        _commentTranslationLang.value = trimmed
+    }
+
+    fun commentTranslationLabel(code: String): String =
+        COMMENT_TRANSLATION_LANGUAGES.firstOrNull { it.first == code }?.second ?: "None (original language)"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

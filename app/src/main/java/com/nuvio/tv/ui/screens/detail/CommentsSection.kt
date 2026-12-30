@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.nuvio.tv.core.tracking.CommentTranslator
 import com.nuvio.tv.core.tracking.CustomTrackingKeys
 import com.nuvio.tv.data.wetrakr.weTrakrSourceDisplayName
 import com.nuvio.tv.domain.model.CommentSource
@@ -211,6 +212,7 @@ fun CommentsSection(
     }
     val tmdbReviewsEnabled by CustomTrackingKeys.tmdbReviewsEnabled.collectAsState()
     val wetrakrCommentsEnabled by CustomTrackingKeys.wetrakrCommentsEnabled.collectAsState()
+    val translationLang by CustomTrackingKeys.commentTranslationLang.collectAsState()
     val showTraktOnlyLogo = !tmdbReviewsEnabled && !wetrakrCommentsEnabled
     val subtitleText = if (commentsMode == CommentsMode.EPISODE && selectedEpisode != null) {
         stringResource(
@@ -457,6 +459,7 @@ fun CommentsSection(
                         val commentFocusRequester = commentFocusRequesters.getOrPut(review.id) { FocusRequester() }
                         CommentCard(
                             review = review,
+                            translationLang = translationLang,
                             shape = cardShape,
                             modifier = Modifier
                                 .then(
@@ -563,14 +566,23 @@ private fun CommentModeButton(
 @Composable
 private fun CommentCard(
     review: TraktCommentReview,
+    translationLang: String = "",
     shape: RoundedCornerShape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var translatedText by remember(review.id, translationLang) { mutableStateOf<String?>(null) }
+    LaunchedEffect(review.id, translationLang, review.hasSpoilerContent) {
+        if (translationLang.isNotBlank() && !review.hasSpoilerContent) {
+            translatedText = CommentTranslator.translateIfNeeded(review.id, review.comment, translationLang)
+        } else {
+            translatedText = null
+        }
+    }
     val bodyText = if (review.hasSpoilerContent) {
         stringResource(R.string.detail_comments_spoiler_hidden)
     } else {
-        review.comment
+        translatedText ?: review.comment
     }
 
     Card(
@@ -665,16 +677,21 @@ private fun CommentSourceBadge(
     textColor: Color = NuvioTheme.colors.TextTertiary
 ) {
     val context = LocalContext.current
+    val normalizedOrigin = sourceOrigin?.lowercase()
     val logoRes = when (source) {
         CommentSource.TMDB -> com.nuvio.tv.R.raw.mdblist_tmdb
-        CommentSource.WETRAKR -> com.nuvio.tv.R.raw.wetrakr_we_yellow
+        CommentSource.WETRAKR -> when (normalizedOrigin) {
+            "letterboxd" -> com.nuvio.tv.R.raw.mdblist_letterboxd
+            "trakt" -> com.nuvio.tv.R.raw.mdblist_trakt
+            else -> com.nuvio.tv.R.raw.wetrakr_we_yellow
+        }
         CommentSource.TRAKT -> com.nuvio.tv.R.raw.mdblist_trakt
     }
     val label = when (source) {
         CommentSource.TMDB -> "TMDB"
         CommentSource.WETRAKR -> {
             val originName = weTrakrSourceDisplayName(sourceOrigin)
-            if (originName == "WeTrakr") "WeTrakr" else "$originName · WeTrakr"
+            if (originName == "WeTrakr") "WeTrakr" else originName
         }
         CommentSource.TRAKT -> "Trakt"
     }
@@ -688,7 +705,7 @@ private fun CommentSourceBadge(
         AsyncImage(
             model = model,
             contentDescription = label,
-            modifier = Modifier.size(if (source == CommentSource.WETRAKR) 18.dp else 15.dp),
+            modifier = Modifier.size(if (source == CommentSource.WETRAKR && normalizedOrigin != "letterboxd" && normalizedOrigin != "trakt") 18.dp else 15.dp),
             contentScale = ContentScale.Fit
         )
         Text(
@@ -993,23 +1010,33 @@ fun CommentOverlay(
                     }
                     CommentSource.WETRAKR -> {
                         val context = LocalContext.current
-                        val wetrakrModel = remember(context) {
-                            ImageRequest.Builder(context).data(com.nuvio.tv.R.raw.wetrakr_we_yellow).build()
+                        val normalizedOrigin = review.sourceOrigin?.lowercase()
+                        val originLogoRes = when (normalizedOrigin) {
+                            "letterboxd" -> com.nuvio.tv.R.raw.mdblist_letterboxd
+                            "trakt" -> com.nuvio.tv.R.raw.mdblist_trakt
+                            else -> com.nuvio.tv.R.raw.wetrakr_we_yellow
+                        }
+                        val originModel = remember(context, originLogoRes) {
+                            ImageRequest.Builder(context).data(originLogoRes).build()
                         }
                         val originName = weTrakrSourceDisplayName(review.sourceOrigin)
                         val creditText = if (originName == "WeTrakr") {
                             "WeTrakr"
                         } else {
-                            "$originName review from WeTrakr"
+                            "$originName via WeTrakr"
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AsyncImage(
-                                model = wetrakrModel,
-                                contentDescription = "WeTrakr",
-                                modifier = Modifier.size(width = 34.dp, height = 20.dp),
+                                model = originModel,
+                                contentDescription = originName,
+                                modifier = if (normalizedOrigin == "letterboxd" || normalizedOrigin == "trakt") {
+                                    Modifier.size(22.dp)
+                                } else {
+                                    Modifier.size(width = 34.dp, height = 20.dp)
+                                },
                                 contentScale = ContentScale.Fit
                             )
                             Text(
@@ -1059,11 +1086,20 @@ private fun CommentOverlayContent(
 ) {
     val commentScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
+    val translationLang by CustomTrackingKeys.commentTranslationLang.collectAsState()
     var isSpoilerRevealed by rememberSaveable(review.id) { mutableStateOf(!review.hasSpoilerContent) }
+    var translatedText by remember(review.id, translationLang) { mutableStateOf<String?>(null) }
+    LaunchedEffect(review.id, translationLang, isSpoilerRevealed) {
+        if (translationLang.isNotBlank() && isSpoilerRevealed) {
+            translatedText = CommentTranslator.translateIfNeeded(review.id, review.comment, translationLang)
+        } else {
+            translatedText = null
+        }
+    }
     val commentText = if (review.hasSpoilerContent && !isSpoilerRevealed) {
         stringResource(R.string.detail_comments_spoiler_hidden)
     } else {
-        review.comment
+        translatedText ?: review.comment
     }
     val commentStyle = readerCommentStyle(commentText.length)
     val formattedCommentDate = remember(review.createdAt, review.updatedAt) {

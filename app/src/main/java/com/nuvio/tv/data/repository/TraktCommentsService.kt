@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.tracking.CustomTrackingKeys
+import com.nuvio.tv.data.local.TraktSettingsDataStore
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.dto.trakt.TraktCommentDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktIdsDto
@@ -11,6 +12,7 @@ import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.TraktCommentReview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.Response
@@ -51,6 +53,7 @@ class TraktCommentsService @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val traktApi: TraktApi,
     private val traktAuthService: TraktAuthService,
+    private val traktSettingsDataStore: TraktSettingsDataStore,
     private val tmdbReviewsService: TmdbReviewsService,
     private val weTrakrCommunityService: WeTrakrCommunityService
 ) {
@@ -95,16 +98,30 @@ class TraktCommentsService @Inject constructor(
             } else {
                 null
             }
-        val traktPageResult = runCatching {
-            getTraktCommentsPageInternal(meta, fallbackItemId, fallbackItemType, targetEpisode, page, forceRefresh)
+        val authState = traktAuthService.getCurrentAuthState()
+        val directTraktEnabled = if (authState.isAuthenticated) {
+            traktSettingsDataStore.showMetaComments.first()
+        } else {
+            CustomTrackingKeys.publicTraktCommentsEnabled.value &&
+                CustomTrackingKeys.effectiveTraktClientId(appContext).isNotBlank()
+        }
+        val traktPageResult: Result<TraktCommentsPage?> = if (directTraktEnabled) {
+            runCatching {
+                getTraktCommentsPageInternal(meta, fallbackItemId, fallbackItemType, targetEpisode, page, forceRefresh)
+            }
+        } else {
+            Result.success(null)
         }
         val tmdbReviews = tmdbDeferred?.await().orEmpty()
         val wetrakrComments = wetrakrDeferred?.await().orEmpty()
         val traktPage = traktPageResult.getOrNull()
         val extras = interleaveTwo(wetrakrComments, tmdbReviews, firstStep = 2)
         if (traktPage == null) {
-            val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
-            val filteredWeTrakr = if (traktEnabled) wetrakrComments.filterNot { it.sourceOrigin.equals("trakt", ignoreCase = true) } else wetrakrComments
+            val filteredWeTrakr = if (directTraktEnabled) {
+                wetrakrComments.filterNot { it.sourceOrigin.equals("trakt", ignoreCase = true) }
+            } else {
+                wetrakrComments
+            }
             val fallbackExtras = interleaveTwo(filteredWeTrakr, tmdbReviews, firstStep = 2)
             if (fallbackExtras.isNotEmpty()) {
                 return@coroutineScope TraktCommentsPage(
@@ -114,13 +131,24 @@ class TraktCommentsService @Inject constructor(
                     itemCount = fallbackExtras.size
                 )
             }
+            if (!directTraktEnabled) {
+                return@coroutineScope TraktCommentsPage(
+                    items = emptyList(),
+                    currentPage = page,
+                    pageCount = page,
+                    itemCount = 0
+                )
+            }
             throw traktPageResult.exceptionOrNull()
                 ?: IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_comments_error_request_failed))
         }
         if (extras.isEmpty()) return@coroutineScope traktPage
-        val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
-        val skipWeTrakrTraktOrigin = traktEnabled || traktPage.items.isNotEmpty()
-        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews, skipWeTrakrTraktOrigin = skipWeTrakrTraktOrigin)
+        val merged = interleaveComments(
+            traktPage.items,
+            wetrakrComments,
+            tmdbReviews,
+            skipWeTrakrTraktOrigin = directTraktEnabled
+        )
         TraktCommentsPage(
             items = merged,
             currentPage = traktPage.currentPage,
@@ -342,6 +370,7 @@ class TraktCommentsService @Inject constructor(
     ): Response<T>? {
         val authState = traktAuthService.getCurrentAuthState()
         if (authState.isAuthenticated) {
+            if (!traktSettingsDataStore.showMetaComments.first()) return null
             return traktAuthService.executeAuthorizedRequest { authHeader -> call(authHeader) }
         }
         CustomTrackingKeys.init(appContext)

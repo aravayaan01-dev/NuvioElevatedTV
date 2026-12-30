@@ -648,9 +648,10 @@ private fun CommentCard(
                 ) {
                     review.rating?.let { rating ->
                         Text(
-                            text = stringResource(R.string.detail_comments_badge_rating, rating),
+                            text = "★ ${stringResource(R.string.detail_comments_badge_rating, rating)}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NuvioTheme.colors.TextTertiary,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFF5C518),
                             maxLines = 1
                         )
                     }
@@ -1094,7 +1095,7 @@ private fun CommentOverlayContent(
         episode?.let { add(selectedEpisodeLabel(it)) }
         if (review.review && review.source != CommentSource.TMDB) add(stringResource(R.string.detail_comments_badge_review))
         if (review.hasSpoilerContent) add(stringResource(R.string.detail_comments_badge_spoiler))
-        review.rating?.let { add(stringResource(R.string.detail_comments_badge_rating, it)) }
+        review.rating?.let { add("★ ${stringResource(R.string.detail_comments_badge_rating, it)}") }
         formattedCommentDate?.let { add(it) }
     }
 

@@ -25,6 +25,7 @@ class MetaPreviewEnricher @Inject constructor(
     private val tmdbMetadataService: TmdbMetadataService,
     private val mdbListRepository: MDBListRepository
 ) {
+    @Inject lateinit var weTrakrCommunityService: com.nuvio.tv.data.wetrakr.WeTrakrCommunityService
     suspend fun enrich(
         items: List<MetaPreview>,
         settings: TmdbSettings,
@@ -81,16 +82,40 @@ class MetaPreviewEnricher @Inject constructor(
                 }.getOrNull()
             }
         }
+        val wetrakrRatingDeferred = if (
+            mdbSettings != null &&
+            mdbSettings.enabled &&
+            mdbSettings.showWeTrakr &&
+            ::weTrakrCommunityService.isInitialized
+        ) {
+            async {
+                runCatching {
+                    weTrakrCommunityService.getCommunityRating(
+                        meta = item.toRatingsMeta(),
+                        fallbackItemId = item.id
+                    )
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
 
         val enrichment = tmdbDeferred.await()
         val mdbResult = mdbDeferred?.await()
+        val weTrakrRating = wetrakrRatingDeferred?.await()
+        val mergedRatings = when {
+            mdbResult?.ratings != null && weTrakrRating != null -> mdbResult.ratings.copy(wetrakr = weTrakrRating)
+            mdbResult?.ratings != null -> mdbResult.ratings
+            weTrakrRating != null -> com.nuvio.tv.domain.model.MDBListRatings(wetrakr = weTrakrRating)
+            else -> null
+        }
 
         var enriched = item
-        if (mdbResult != null && mdbSettings != null) {
+        if (mergedRatings != null && mdbSettings != null) {
             enriched = enriched.copy(
-                mdbListRatings = mdbResult.ratings,
-                mdbListRatingOrder = mdbSettings.ratingOrder,
-                imdbRating = mdbResult.ratings.imdb?.toFloat() ?: enriched.imdbRating
+                mdbListRatings = mergedRatings,
+                mdbListRatingOrder = mdbSettings.enabledRatingOrder(),
+                imdbRating = mergedRatings.imdb?.toFloat() ?: enriched.imdbRating
             )
         }
 

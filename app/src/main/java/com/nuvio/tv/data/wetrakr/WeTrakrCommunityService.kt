@@ -249,7 +249,7 @@ class WeTrakrCommunityService @Inject constructor(
     }
 
     private companion object {
-        const val COMMENTS_LIMIT = 50
+        const val COMMENTS_LIMIT = 100
         const val COMMENTS_CACHE_MS = 10L * 60_000L
         const val RATINGS_CACHE_MS = 30L * 60_000L
         const val CACHE_SIZE = 120

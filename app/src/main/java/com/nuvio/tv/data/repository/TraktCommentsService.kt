@@ -104,7 +104,7 @@ class TraktCommentsService @Inject constructor(
         val extras = interleaveTwo(wetrakrComments, tmdbReviews, firstStep = 2)
         if (traktPage == null) {
             val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
-            val filteredWeTrakr = if (traktEnabled) wetrakrComments else wetrakrComments.filterNot { it.sourceOrigin.equals("trakt", ignoreCase = true) }
+            val filteredWeTrakr = if (traktEnabled) wetrakrComments.filterNot { it.sourceOrigin.equals("trakt", ignoreCase = true) } else wetrakrComments
             val fallbackExtras = interleaveTwo(filteredWeTrakr, tmdbReviews, firstStep = 2)
             if (fallbackExtras.isNotEmpty()) {
                 return@coroutineScope TraktCommentsPage(
@@ -119,7 +119,8 @@ class TraktCommentsService @Inject constructor(
         }
         if (extras.isEmpty()) return@coroutineScope traktPage
         val traktEnabled = CustomTrackingKeys.publicTraktCommentsEnabled.value
-        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews, allowWeTrakrTraktOrigin = traktEnabled)
+        val skipWeTrakrTraktOrigin = traktEnabled || traktPage.items.isNotEmpty()
+        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews, skipWeTrakrTraktOrigin = skipWeTrakrTraktOrigin)
         TraktCommentsPage(
             items = merged,
             currentPage = traktPage.currentPage,
@@ -151,15 +152,12 @@ class TraktCommentsService @Inject constructor(
         traktItems: List<TraktCommentReview>,
         wetrakrItems: List<TraktCommentReview>,
         tmdbItems: List<TraktCommentReview>,
-        allowWeTrakrTraktOrigin: Boolean
+        skipWeTrakrTraktOrigin: Boolean
     ): List<TraktCommentReview> {
         val seenText = HashSet<String>(traktItems.size)
         traktItems.forEach { seenText.add(it.comment.trim().lowercase().take(80)) }
         val uniqueWeTrakr = wetrakrItems.filter {
-            if (!allowWeTrakrTraktOrigin && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
-                return@filter false
-            }
-            if (traktItems.isNotEmpty() && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
+            if (skipWeTrakrTraktOrigin && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
                 return@filter false
             }
             val sig = it.comment.trim().lowercase().take(80)

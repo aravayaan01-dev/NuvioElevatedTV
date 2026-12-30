@@ -677,21 +677,16 @@ private fun CommentSourceBadge(
     textColor: Color = NuvioTheme.colors.TextTertiary
 ) {
     val context = LocalContext.current
-    val normalizedOrigin = sourceOrigin?.lowercase()
     val logoRes = when (source) {
         CommentSource.TMDB -> com.nuvio.tv.R.raw.mdblist_tmdb
-        CommentSource.WETRAKR -> when (normalizedOrigin) {
-            "letterboxd" -> com.nuvio.tv.R.raw.mdblist_letterboxd
-            "trakt" -> com.nuvio.tv.R.raw.mdblist_trakt
-            else -> com.nuvio.tv.R.raw.wetrakr_we_yellow
-        }
+        CommentSource.WETRAKR -> com.nuvio.tv.R.raw.wetrakr_we_yellow
         CommentSource.TRAKT -> com.nuvio.tv.R.raw.mdblist_trakt
     }
     val label = when (source) {
         CommentSource.TMDB -> "TMDB"
         CommentSource.WETRAKR -> {
             val originName = weTrakrSourceDisplayName(sourceOrigin)
-            if (originName == "WeTrakr") "WeTrakr" else originName
+            if (originName == "WeTrakr") "WeTrakr" else "$originName · WeTrakr"
         }
         CommentSource.TRAKT -> "Trakt"
     }
@@ -705,7 +700,7 @@ private fun CommentSourceBadge(
         AsyncImage(
             model = model,
             contentDescription = label,
-            modifier = Modifier.size(if (source == CommentSource.WETRAKR && normalizedOrigin != "letterboxd" && normalizedOrigin != "trakt") 18.dp else 15.dp),
+            modifier = Modifier.size(if (source == CommentSource.WETRAKR) 18.dp else 15.dp),
             contentScale = ContentScale.Fit
         )
         Text(
@@ -1010,33 +1005,23 @@ fun CommentOverlay(
                     }
                     CommentSource.WETRAKR -> {
                         val context = LocalContext.current
-                        val normalizedOrigin = review.sourceOrigin?.lowercase()
-                        val originLogoRes = when (normalizedOrigin) {
-                            "letterboxd" -> com.nuvio.tv.R.raw.mdblist_letterboxd
-                            "trakt" -> com.nuvio.tv.R.raw.mdblist_trakt
-                            else -> com.nuvio.tv.R.raw.wetrakr_we_yellow
-                        }
-                        val originModel = remember(context, originLogoRes) {
-                            ImageRequest.Builder(context).data(originLogoRes).build()
+                        val wetrakrModel = remember(context) {
+                            ImageRequest.Builder(context).data(com.nuvio.tv.R.raw.wetrakr_we_yellow).build()
                         }
                         val originName = weTrakrSourceDisplayName(review.sourceOrigin)
                         val creditText = if (originName == "WeTrakr") {
                             "WeTrakr"
                         } else {
-                            "$originName via WeTrakr"
+                            "$originName review from WeTrakr"
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AsyncImage(
-                                model = originModel,
-                                contentDescription = originName,
-                                modifier = if (normalizedOrigin == "letterboxd" || normalizedOrigin == "trakt") {
-                                    Modifier.size(22.dp)
-                                } else {
-                                    Modifier.size(width = 34.dp, height = 20.dp)
-                                },
+                                model = wetrakrModel,
+                                contentDescription = "WeTrakr",
+                                modifier = Modifier.size(width = 34.dp, height = 20.dp),
                                 contentScale = ContentScale.Fit
                             )
                             Text(

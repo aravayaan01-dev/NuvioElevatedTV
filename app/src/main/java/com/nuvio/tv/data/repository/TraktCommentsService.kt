@@ -151,6 +151,9 @@ class TraktCommentsService @Inject constructor(
         val seenText = HashSet<String>(traktItems.size)
         traktItems.forEach { seenText.add(it.comment.trim().lowercase().take(80)) }
         val uniqueWeTrakr = wetrakrItems.filter {
+            if (traktItems.isNotEmpty() && it.sourceOrigin.equals("trakt", ignoreCase = true)) {
+                return@filter false
+            }
             val sig = it.comment.trim().lowercase().take(80)
             sig.isBlank() || seenText.add(sig)
         }

@@ -1199,7 +1199,7 @@ class MetaDetailsViewModel @Inject constructor(
             loadEpisodeRatingsAsync(enriched)
             if (cachedMdbListRatings == null) {
                 viewModelScope.launch { loadMDBListRatings(enriched) }
-            } else {
+            } else if (cachedMdbListRatings.ratings.wetrakr == null) {
                 viewModelScope.launch { attachWeTrakrCommunityRating(enriched) }
             }
         }
@@ -1661,28 +1661,40 @@ class MetaDetailsViewModel @Inject constructor(
             fallbackItemType = itemType,
             settings = settings
         ) ?: return null
-        return CachedMdbListRatings(result.ratings, settings.enabledRatingOrder())
+        val cachedWeTrakr = if (settings.enabled && settings.showWeTrakr) {
+            weTrakrCommunityService.getCachedCommunityRating(meta = meta, fallbackItemId = itemId)
+        } else {
+            null
+        }
+        val merged = if (cachedWeTrakr != null) result.ratings.copy(wetrakr = cachedWeTrakr) else result.ratings
+        return CachedMdbListRatings(merged, settings.enabledRatingOrder())
     }
 
     private class CachedMdbListRatings(val ratings: MDBListRatings, val order: List<String>)
 
-    private suspend fun loadMDBListRatings(meta: Meta) {
+    private suspend fun loadMDBListRatings(meta: Meta) = coroutineScope {
         val settings = mdbListSettingsDataStore.settings.first()
         val isMdbListActive = mdbListRepository.isAvailable(settings)
-        val ratingsResult = runCatching {
-            mdbListRepository.getRatingsForMeta(
-                meta = meta,
-                fallbackItemId = itemId,
-                fallbackItemType = itemType
-            )
-        }.getOrNull()
-        val weTrakrRating = if (settings.enabled && settings.showWeTrakr) {
+        val mdbDeferred = async {
             runCatching {
-                weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
+                mdbListRepository.getRatingsForMeta(
+                    meta = meta,
+                    fallbackItemId = itemId,
+                    fallbackItemType = itemType
+                )
             }.getOrNull()
+        }
+        val wetrakrDeferred = if (settings.enabled && settings.showWeTrakr) {
+            async {
+                runCatching {
+                    weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
+                }.getOrNull()
+            }
         } else {
             null
         }
+        val ratingsResult = mdbDeferred.await()
+        val weTrakrRating = wetrakrDeferred?.await()
         val mergedRatings = when {
             ratingsResult?.ratings != null && weTrakrRating != null -> ratingsResult.ratings.copy(wetrakr = weTrakrRating)
             ratingsResult?.ratings != null -> ratingsResult.ratings

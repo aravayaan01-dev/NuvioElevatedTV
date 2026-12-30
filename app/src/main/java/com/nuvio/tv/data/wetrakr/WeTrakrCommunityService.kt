@@ -9,7 +9,10 @@ import com.nuvio.tv.domain.model.TraktCommentReview
 import com.nuvio.tv.domain.model.Video
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,16 +29,76 @@ private val WETRAKR_WHITESPACE_REGEX = Regex("\\n{3,}")
 
 @Singleton
 class WeTrakrCommunityService @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val api: WeTrakrApiClient,
     private val auth: WeTrakrAuthStore
 ) {
     private class CachedComments(val items: List<TraktCommentReview>, val atMs: Long)
     private class CachedRating(val value: Double?, val atMs: Long)
 
+    private val diskLock = Any()
+    @Volatile private var diskLoaded = false
+    private val prefs by lazy {
+        appContext.getSharedPreferences("wetrakr_community_cache", android.content.Context.MODE_PRIVATE)
+    }
+
+    private val lookupMutex = Mutex()
+    private val inFlightMediaLookups = mutableMapOf<String, CompletableDeferred<Long?>>()
     private val mediaIds = WeTrakrLruCache<String, Long>(CACHE_SIZE)
     private val episodeIds = WeTrakrLruCache<String, Long>(CACHE_SIZE)
     private val commentsCache = WeTrakrLruCache<String, CachedComments>(CACHE_SIZE)
     private val ratingsCache = WeTrakrLruCache<String, CachedRating>(CACHE_SIZE)
+
+    private fun ensureDiskCacheLoaded() {
+        if (diskLoaded) return
+        synchronized(diskLock) {
+            if (diskLoaded) return
+            val now = System.currentTimeMillis()
+            runCatching {
+                prefs.all.forEach { (key, value) ->
+                    when {
+                        key.startsWith("mid|") && value is Long -> {
+                            mediaIds[key.removePrefix("mid|")] = value
+                        }
+                        key.startsWith("rat|") && value is String -> {
+                            val sep = value.lastIndexOf('|')
+                            if (sep > 0) {
+                                val atMs = value.substring(sep + 1).toLongOrNull() ?: 0L
+                                if (now - atMs <= RATINGS_CACHE_MS) {
+                                    val rawScore = value.substring(0, sep)
+                                    val score = if (rawScore == "null") null else rawScore.toDoubleOrNull()
+                                    ratingsCache[key.removePrefix("rat|")] = CachedRating(score, atMs)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            diskLoaded = true
+        }
+    }
+
+    fun getCachedCommunityRating(
+        meta: Meta,
+        fallbackItemId: String? = null
+    ): Double? {
+        if (!isConfigured()) return null
+        ensureDiskCacheLoaded()
+        val isShow = meta.type != ContentType.MOVIE && meta.apiType.lowercase() !in setOf("movie", "film")
+        val external = listOfNotNull(meta.imdbId, meta.id, fallbackItemId)
+            .map(::parseTrackingExternalIds)
+            .map { it.toWeTrakrIds() }
+            .fold(WeTrakrIds()) { acc, next -> acc.merged(next) }
+        val lookup = external.imdb?.let { "imdb" to it }
+            ?: external.tmdb?.let { "tmdb" to it.toString() }
+            ?: external.tvdb?.let { "tvdb" to it.toString() }
+            ?: return null
+        val type = if (isShow) "show" else "movie"
+        val mediaId = mediaIds["$type|${lookup.first}|${lookup.second}"] ?: return null
+        val section = if (isShow) "shows" else "movies"
+        val cached = ratingsCache["rating|$section|$mediaId"] ?: return null
+        return if (System.currentTimeMillis() - cached.atMs <= RATINGS_CACHE_MS) cached.value else null
+    }
 
     fun isConfigured(): Boolean = BuildConfig.WETRAKR_CLIENT_ID.isNotBlank()
 
@@ -105,6 +168,7 @@ class WeTrakrCommunityService @Inject constructor(
         fallbackItemId: String? = null
     ): Double? = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext null
+        ensureDiskCacheLoaded()
         val scope = auth.scope()
         if (!api.hasQuotaToSpare(scope)) return@withContext null
 
@@ -135,7 +199,9 @@ class WeTrakrCommunityService @Inject constructor(
             if (score != null && score > 0.0 && votes > 0L) score else null
         }.getOrNull()
 
-        ratingsCache[cacheKey] = CachedRating(rating, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        ratingsCache[cacheKey] = CachedRating(rating, now)
+        runCatching { prefs.edit().putString("rat|$cacheKey", "${rating ?: "null"}|$now").apply() }
         rating
     }
 
@@ -155,20 +221,50 @@ class WeTrakrCommunityService @Inject constructor(
             ?: return null
         val type = if (isShow) "show" else "movie"
         val key = "$type|${lookup.first}|${lookup.second}"
+        ensureDiskCacheLoaded()
         mediaIds[key]?.let { return it }
 
-        val response = runCatching {
-            api.getOptionalAuth(
-                path = "/media/external/${lookup.first}/${lookup.second}",
-                query = mapOf("type" to type),
-                scope = scope,
-                acceptedStatuses = setOf(404, 409)
-            )
-        }.getOrNull() ?: return null
-        if (response.status != 200) return null
-        val id = runCatching { weTrakrJson(response.body).obj()?.long("id")?.takeIf { it > 0L } }.getOrNull()
-        if (id != null) mediaIds[key] = id
-        return id
+        val (deferred, isOwner) = lookupMutex.withLock {
+            val current = inFlightMediaLookups[key]
+            if (current != null) current to false
+            else CompletableDeferred<Long?>().also { inFlightMediaLookups[key] = it } to true
+        }
+        if (!isOwner) return deferred.await()
+
+        try {
+            mediaIds[key]?.let {
+                deferred.complete(it)
+                return it
+            }
+            val response = runCatching {
+                api.getOptionalAuth(
+                    path = "/media/external/${lookup.first}/${lookup.second}",
+                    query = mapOf("type" to type),
+                    scope = scope,
+                    acceptedStatuses = setOf(404, 409)
+                )
+            }.getOrNull()
+            val id = if (response != null && response.status == 200) {
+                runCatching { weTrakrJson(response.body).obj()?.long("id")?.takeIf { it > 0L } }.getOrNull()
+            } else {
+                null
+            }
+            if (id != null) {
+                mediaIds[key] = id
+                runCatching { prefs.edit().putLong("mid|$key", id).apply() }
+            }
+            deferred.complete(id)
+            return id
+        } catch (t: Throwable) {
+            deferred.complete(null)
+            throw t
+        } finally {
+            lookupMutex.withLock {
+                if (inFlightMediaLookups[key] === deferred) {
+                    inFlightMediaLookups.remove(key)
+                }
+            }
+        }
     }
 
     private suspend fun resolveEpisodeId(
@@ -251,8 +347,8 @@ class WeTrakrCommunityService @Inject constructor(
     private companion object {
         const val COMMENTS_LIMIT = 100
         const val COMMENTS_CACHE_MS = 10L * 60_000L
-        const val RATINGS_CACHE_MS = 30L * 60_000L
-        const val CACHE_SIZE = 120
+        const val RATINGS_CACHE_MS = 6L * 60L * 60_000L
+        const val CACHE_SIZE = 500
         const val WETRAKR_COMMENT_ID_OFFSET = 8_000_000_000_000L
     }
 }

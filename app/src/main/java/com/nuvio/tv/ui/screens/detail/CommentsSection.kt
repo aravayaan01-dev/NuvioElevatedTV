@@ -5,6 +5,7 @@ import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.nuvio.tv.core.tracking.CustomTrackingKeys
+import com.nuvio.tv.data.wetrakr.weTrakrSourceDisplayName
 import com.nuvio.tv.domain.model.CommentSource
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -209,16 +210,25 @@ fun CommentsSection(
         true
     }
     val tmdbReviewsEnabled by CustomTrackingKeys.tmdbReviewsEnabled.collectAsState()
+    val wetrakrCommentsEnabled by CustomTrackingKeys.wetrakrCommentsEnabled.collectAsState()
+    val showTraktOnlyLogo = !tmdbReviewsEnabled && !wetrakrCommentsEnabled
     val subtitleText = if (commentsMode == CommentsMode.EPISODE && selectedEpisode != null) {
         stringResource(
             R.string.detail_comments_subtitle_episode,
             selectedEpisode.season ?: 0,
             selectedEpisode.episode ?: 0
         )
-    } else if (tmdbReviewsEnabled) {
-        "Reviews and comments from Trakt and TMDB"
     } else {
-        stringResource(R.string.detail_comments_subtitle)
+        val sources = buildList {
+            add("Trakt")
+            if (tmdbReviewsEnabled) add("TMDB")
+            if (wetrakrCommentsEnabled) add("WeTrakr")
+        }
+        when (sources.size) {
+            1 -> stringResource(R.string.detail_comments_subtitle)
+            2 -> "Reviews and comments from ${sources[0]} and ${sources[1]}"
+            else -> "Reviews and comments from ${sources.dropLast(1).joinToString(", ")}, and ${sources.last()}"
+        }
     }
 
     LaunchedEffect(listState, comments.size, canLoadMore, isLoadingMore, isLoading, error) {
@@ -267,7 +277,7 @@ fun CommentsSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
         ) {
-            if (!tmdbReviewsEnabled) {
+            if (showTraktOnlyLogo) {
                 Image(
                     painter = painterResource(id = R.drawable.trakt_logo_wordmark),
                     contentDescription = stringResource(R.string.cd_trakt_logo),
@@ -632,7 +642,7 @@ private fun CommentCard(
                             maxLines = 1
                         )
                     }
-                    if (review.source == CommentSource.TRAKT) {
+                    if (review.source == CommentSource.TRAKT || review.source == CommentSource.WETRAKR) {
                         Text(
                             text = stringResource(R.string.detail_comments_likes, review.likes),
                             style = MaterialTheme.typography.labelMedium,
@@ -642,7 +652,7 @@ private fun CommentCard(
                         )
                     }
                 }
-                CommentSourceBadge(source = review.source)
+                CommentSourceBadge(source = review.source, sourceOrigin = review.sourceOrigin)
             }
         }
     }
@@ -651,11 +661,23 @@ private fun CommentCard(
 @Composable
 private fun CommentSourceBadge(
     source: CommentSource,
+    sourceOrigin: String? = null,
     textColor: Color = NuvioTheme.colors.TextTertiary
 ) {
     val context = LocalContext.current
-    val logoRes = if (source == CommentSource.TMDB) com.nuvio.tv.R.raw.mdblist_tmdb else com.nuvio.tv.R.raw.mdblist_trakt
-    val label = if (source == CommentSource.TMDB) "TMDB" else "Trakt"
+    val logoRes = when (source) {
+        CommentSource.TMDB -> com.nuvio.tv.R.raw.mdblist_tmdb
+        CommentSource.WETRAKR -> com.nuvio.tv.R.raw.wetrakr_we_yellow
+        CommentSource.TRAKT -> com.nuvio.tv.R.raw.mdblist_trakt
+    }
+    val label = when (source) {
+        CommentSource.TMDB -> "TMDB"
+        CommentSource.WETRAKR -> {
+            val originName = weTrakrSourceDisplayName(sourceOrigin)
+            if (originName == "WeTrakr") "WeTrakr" else "$originName · WeTrakr"
+        }
+        CommentSource.TRAKT -> "Trakt"
+    }
     val model = remember(context, logoRes) {
         ImageRequest.Builder(context).data(logoRes).build()
     }
@@ -666,7 +688,7 @@ private fun CommentSourceBadge(
         AsyncImage(
             model = model,
             contentDescription = label,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(if (source == CommentSource.WETRAKR) 18.dp else 15.dp),
             contentScale = ContentScale.Fit
         )
         Text(
@@ -945,36 +967,76 @@ fun CommentOverlay(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (review.source == CommentSource.TMDB) {
-                    val context = LocalContext.current
-                    val tmdbModel = remember(context) {
-                        ImageRequest.Builder(context).data(com.nuvio.tv.R.raw.mdblist_tmdb).build()
+                when (review.source) {
+                    CommentSource.TMDB -> {
+                        val context = LocalContext.current
+                        val tmdbModel = remember(context) {
+                            ImageRequest.Builder(context).data(com.nuvio.tv.R.raw.mdblist_tmdb).build()
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AsyncImage(
+                                model = tmdbModel,
+                                contentDescription = "TMDB",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                text = "TMDB Review",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1
+                            )
+                        }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AsyncImage(
-                            model = tmdbModel,
-                            contentDescription = "TMDB",
-                            modifier = Modifier.size(24.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                        Text(
-                            text = "TMDB Review",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.92f),
-                            maxLines = 1
+                    CommentSource.WETRAKR -> {
+                        val context = LocalContext.current
+                        val wetrakrModel = remember(context) {
+                            ImageRequest.Builder(context).data(com.nuvio.tv.R.raw.wetrakr_we_yellow).build()
+                        }
+                        val originName = weTrakrSourceDisplayName(review.sourceOrigin)
+                        val creditText = if (originName == "WeTrakr") {
+                            "WeTrakr"
+                        } else {
+                            "$originName review from WeTrakr"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AsyncImage(
+                                model = wetrakrModel,
+                                contentDescription = "WeTrakr",
+                                modifier = Modifier.size(width = 34.dp, height = 20.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(
+                                text = creditText,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1
+                            )
+                        }
+                        review.sourceUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                            Text(
+                                text = url.removePrefix("https://"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.42f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    CommentSource.TRAKT -> {
+                        Image(
+                            painter = painterResource(id = R.drawable.trakt_logo_wordmark),
+                            contentDescription = stringResource(R.string.cd_trakt_logo),
+                            modifier = Modifier.height(28.dp),
+                            contentScale = ContentScale.Fit,
+                            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f))
                         )
                     }
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.trakt_logo_wordmark),
-                        contentDescription = stringResource(R.string.cd_trakt_logo),
-                        modifier = Modifier.height(28.dp),
-                        contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f))
-                    )
                 }
                 Text(
                     text = stringResource(R.string.detail_comments_back_hint),
@@ -1009,7 +1071,7 @@ private fun CommentOverlayContent(
     }
     val overlayLabels = buildList {
         episode?.let { add(selectedEpisodeLabel(it)) }
-        if (review.review) add(stringResource(R.string.detail_comments_badge_review))
+        if (review.review && review.source != CommentSource.TMDB) add(stringResource(R.string.detail_comments_badge_review))
         if (review.hasSpoilerContent) add(stringResource(R.string.detail_comments_badge_spoiler))
         review.rating?.let { add(stringResource(R.string.detail_comments_badge_rating, it)) }
         formattedCommentDate?.let { add(it) }
@@ -1121,7 +1183,7 @@ private fun CommentOverlayContent(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (review.source == CommentSource.TRAKT) {
+                    if (review.source == CommentSource.TRAKT || review.source == CommentSource.WETRAKR) {
                         Text(
                             text = stringResource(R.string.detail_comments_likes, review.likes),
                             style = MaterialTheme.typography.bodyMedium,

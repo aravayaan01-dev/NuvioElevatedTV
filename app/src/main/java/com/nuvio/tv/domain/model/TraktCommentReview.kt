@@ -4,7 +4,8 @@ import androidx.compose.runtime.Immutable
 
 enum class CommentSource {
     TRAKT,
-    TMDB
+    TMDB,
+    WETRAKR
 }
 
 @Immutable
@@ -20,7 +21,9 @@ data class TraktCommentReview(
     val rating: Int? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
-    val source: CommentSource = CommentSource.TRAKT
+    val source: CommentSource = CommentSource.TRAKT,
+    val sourceOrigin: String? = null,
+    val sourceUrl: String? = null
 ) {
     val hasSpoilerContent: Boolean
         get() = spoiler || containsInlineSpoilers

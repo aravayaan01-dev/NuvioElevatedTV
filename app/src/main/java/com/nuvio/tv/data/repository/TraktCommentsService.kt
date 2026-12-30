@@ -5,6 +5,7 @@ import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.dto.trakt.TraktCommentDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktIdsDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktSearchResultDto
+import com.nuvio.tv.data.wetrakr.WeTrakrCommunityService
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.TraktCommentReview
@@ -50,7 +51,8 @@ class TraktCommentsService @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val traktApi: TraktApi,
     private val traktAuthService: TraktAuthService,
-    private val tmdbReviewsService: TmdbReviewsService
+    private val tmdbReviewsService: TmdbReviewsService,
+    private val weTrakrCommunityService: WeTrakrCommunityService
 ) {
     private data class TimedCache(
         val pages: Map<Int, List<TraktCommentReview>>,
@@ -77,46 +79,88 @@ class TraktCommentsService @Inject constructor(
             } else {
                 null
             }
+        val wetrakrDeferred: kotlinx.coroutines.Deferred<List<TraktCommentReview>>? =
+            if (CustomTrackingKeys.wetrakrCommentsEnabled.value && weTrakrCommunityService.isConfigured()) {
+                async {
+                    runCatching {
+                        weTrakrCommunityService.getComments(
+                            meta = meta,
+                            fallbackItemId = fallbackItemId,
+                            targetEpisode = targetEpisode,
+                            page = page,
+                            forceRefresh = forceRefresh
+                        )
+                    }.getOrDefault(emptyList())
+                }
+            } else {
+                null
+            }
         val traktPageResult = runCatching {
             getTraktCommentsPageInternal(meta, fallbackItemId, fallbackItemType, targetEpisode, page, forceRefresh)
         }
         val tmdbReviews = tmdbDeferred?.await().orEmpty()
+        val wetrakrComments = wetrakrDeferred?.await().orEmpty()
         val traktPage = traktPageResult.getOrNull()
+        val extras = interleaveTwo(wetrakrComments, tmdbReviews, firstStep = 2)
         if (traktPage == null) {
-            if (tmdbReviews.isNotEmpty()) {
+            if (extras.isNotEmpty()) {
                 return@coroutineScope TraktCommentsPage(
-                    items = tmdbReviews,
-                    currentPage = 1,
-                    pageCount = 1,
-                    itemCount = tmdbReviews.size
+                    items = extras,
+                    currentPage = page,
+                    pageCount = if (wetrakrComments.size >= 20) page + 1 else page,
+                    itemCount = extras.size
                 )
             }
             throw traktPageResult.exceptionOrNull()
                 ?: IllegalStateException(appContext.getString(com.nuvio.tv.R.string.trakt_comments_error_request_failed))
         }
-        if (tmdbReviews.isEmpty()) return@coroutineScope traktPage
-        val merged = interleaveComments(traktPage.items, tmdbReviews)
+        if (extras.isEmpty()) return@coroutineScope traktPage
+        val merged = interleaveComments(traktPage.items, wetrakrComments, tmdbReviews)
         TraktCommentsPage(
             items = merged,
             currentPage = traktPage.currentPage,
-            pageCount = traktPage.pageCount,
-            itemCount = traktPage.itemCount + tmdbReviews.size
+            pageCount = maxOf(traktPage.pageCount, if (wetrakrComments.size >= 20) page + 1 else page),
+            itemCount = traktPage.itemCount + wetrakrComments.size + tmdbReviews.size
         )
+    }
+
+    private fun interleaveTwo(
+        first: List<TraktCommentReview>,
+        second: List<TraktCommentReview>,
+        firstStep: Int = 2
+    ): List<TraktCommentReview> {
+        if (first.isEmpty()) return second
+        if (second.isEmpty()) return first
+        val out = ArrayList<TraktCommentReview>(first.size + second.size)
+        var i = 0
+        var j = 0
+        while (i < first.size || j < second.size) {
+            repeat(firstStep) {
+                if (i < first.size) out.add(first[i++])
+            }
+            if (j < second.size) out.add(second[j++])
+        }
+        return out
     }
 
     private fun interleaveComments(
         traktItems: List<TraktCommentReview>,
+        wetrakrItems: List<TraktCommentReview>,
         tmdbItems: List<TraktCommentReview>
     ): List<TraktCommentReview> {
-        if (traktItems.isEmpty()) return tmdbItems
-        if (tmdbItems.isEmpty()) return traktItems
-        val out = ArrayList<TraktCommentReview>(traktItems.size + tmdbItems.size)
+        val seenText = HashSet<String>(traktItems.size)
+        traktItems.forEach { seenText.add(it.comment.trim().lowercase().take(80)) }
+        val uniqueWeTrakr = wetrakrItems.filter {
+            val sig = it.comment.trim().lowercase().take(80)
+            sig.isBlank() || seenText.add(sig)
+        }
+        val out = ArrayList<TraktCommentReview>(traktItems.size + uniqueWeTrakr.size + tmdbItems.size)
         var ti = 0
+        var wi = 0
         var mi = 0
-        while (ti < traktItems.size || mi < tmdbItems.size) {
-            repeat(2) {
-                if (ti < traktItems.size) out.add(traktItems[ti++])
-            }
+        while (ti < traktItems.size || wi < uniqueWeTrakr.size || mi < tmdbItems.size) {
+            if (ti < traktItems.size) out.add(traktItems[ti++])
+            if (wi < uniqueWeTrakr.size) out.add(uniqueWeTrakr[wi++])
             if (mi < tmdbItems.size) out.add(tmdbItems[mi++])
         }
         return out

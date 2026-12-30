@@ -1804,13 +1804,12 @@ private fun MetaDetailsContent(
         if (!detailFastScrolling && tapScroll.rapidDown && tapScroll.lastKey == KeyEvent.KEYCODE_DPAD_DOWN) return
         pinDetailPageScroll()
         if (pendingRestoreType == RestoreTarget.COMPANY_OR_NETWORK) return
-        if (tapScroll.lastKey == KeyEvent.KEYCODE_DPAD_UP) return
         val remaining = remainingDetailScrollPx()
         val distance = when {
             revealOverflowPx > 1f -> {
                 if (remaining == Int.MAX_VALUE) revealOverflowPx else minOf(revealOverflowPx, remaining.toFloat())
             }
-            remaining in 1..200 -> remaining.toFloat()
+            remaining in 1..200 && tapScroll.lastKey != KeyEvent.KEYCODE_DPAD_UP -> remaining.toFloat()
             (detailFastScrolling || tapScroll.lastKey == KeyEvent.KEYCODE_DPAD_DOWN) &&
                 remaining != Int.MAX_VALUE && remaining > 0 -> remaining.toFloat()
             else -> 0f

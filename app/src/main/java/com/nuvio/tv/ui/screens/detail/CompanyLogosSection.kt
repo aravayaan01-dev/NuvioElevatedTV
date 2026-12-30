@@ -115,7 +115,7 @@ fun CompanyLogosSection(
     var revealOverflowPx by remember { mutableFloatStateOf(0f) }
     val view = LocalView.current
     val density = LocalDensity.current
-    val revealPaddingPx = remember(density) { with(density) { NuvioTheme.spacing.md.toPx() } }
+    val revealPaddingPx = remember(density) { with(density) { 48.dp.toPx() } }
     val allowPageScrollState = rememberUpdatedState(allowPageScroll)
     val suppressRestoreScroll =
         holdRestoreScrollSuppress || (restoreCompanyId != null && restoreFocusToken > 0)

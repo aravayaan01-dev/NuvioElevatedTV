@@ -137,6 +137,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val simklRelatedService: com.nuvio.tv.data.simkl.SimklRelatedService,
     private val simklAuthRepository: com.nuvio.tv.data.simkl.SimklAuthRepository,
     private val weTrakrRelatedService: com.nuvio.tv.data.wetrakr.WeTrakrRelatedService,
+    private val weTrakrCommunityService: com.nuvio.tv.data.wetrakr.WeTrakrCommunityService,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val episodeShuffleStore: com.nuvio.tv.data.local.EpisodeShuffleStore,
     private val episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffle,
@@ -201,6 +202,8 @@ class MetaDetailsViewModel @Inject constructor(
     private var traktCommentsEnabled = false
     private var traktAuthenticated = false
     private var publicTraktCommentsEnabled = true
+    private var wetrakrCommentsEnabled = true
+    private var tmdbReviewsEnabled = true
     private var hasTraktClientId = false
     private var moreLikeThisSourcePreference = com.nuvio.tv.data.local.MoreLikeThisSourcePreference.TRAKT
 
@@ -322,20 +325,26 @@ class MetaDetailsViewModel @Inject constructor(
                 traktSettingsDataStore.showMetaComments,
                 traktAuthDataStore.isAuthenticated,
                 com.nuvio.tv.core.tracking.CustomTrackingKeys.publicTraktCommentsEnabled,
-                com.nuvio.tv.core.tracking.CustomTrackingKeys.customTraktClientId
-            ) { enabled, authenticated, publicEnabled, _ ->
-                Triple(
-                    enabled to authenticated,
-                    publicEnabled,
-                    com.nuvio.tv.core.tracking.CustomTrackingKeys.effectiveTraktClientId(localizedContext).isNotBlank()
+                com.nuvio.tv.core.tracking.CustomTrackingKeys.customTraktClientId,
+                com.nuvio.tv.core.tracking.CustomTrackingKeys.wetrakrCommentsEnabled
+            ) { enabled, authenticated, publicEnabled, _, wetrakrEnabled ->
+                Pair(
+                    Triple(enabled, authenticated, publicEnabled),
+                    Pair(
+                        com.nuvio.tv.core.tracking.CustomTrackingKeys.effectiveTraktClientId(localizedContext).isNotBlank(),
+                        wetrakrEnabled
+                    )
                 )
             }
                 .distinctUntilChanged()
-                .collectLatest { (traktPair, publicEnabled, hasClientId) ->
-                    val (enabled, authenticated) = traktPair
+                .collectLatest { (traktTriple, extras) ->
+                    val (enabled, authenticated, publicEnabled) = traktTriple
+                    val (hasClientId, wetrakrEnabled) = extras
                     traktCommentsEnabled = enabled
                     traktAuthenticated = authenticated
                     publicTraktCommentsEnabled = publicEnabled
+                    wetrakrCommentsEnabled = wetrakrEnabled
+                    tmdbReviewsEnabled = com.nuvio.tv.core.tracking.CustomTrackingKeys.tmdbReviewsEnabled.value
                     hasTraktClientId = hasClientId
 
                     val meta = _uiState.value.meta
@@ -1188,7 +1197,11 @@ class MetaDetailsViewModel @Inject constructor(
         // progress wait below, which can take long or never finish if the sync keeps failing.
         if (!isServerItem) {
             loadEpisodeRatingsAsync(enriched)
-            if (cachedMdbListRatings == null) viewModelScope.launch { loadMDBListRatings(enriched) }
+            if (cachedMdbListRatings == null) {
+                viewModelScope.launch { loadMDBListRatings(enriched) }
+            } else {
+                viewModelScope.launch { attachWeTrakrCommunityRating(enriched) }
+            }
         }
 
         // The resolved profile's episodes: until it is resolved the active profile is the default 1.
@@ -1325,11 +1338,9 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun canLoadComments(meta: Meta?): Boolean {
         if (!supportsComments(meta)) return false
-        return if (traktAuthenticated) {
-            traktCommentsEnabled
-        } else {
-            publicTraktCommentsEnabled && hasTraktClientId
-        }
+        val traktReady = if (traktAuthenticated) traktCommentsEnabled else (publicTraktCommentsEnabled && hasTraktClientId)
+        val wetrakrReady = wetrakrCommentsEnabled && weTrakrCommunityService.isConfigured()
+        return traktReady || wetrakrReady || com.nuvio.tv.core.tracking.CustomTrackingKeys.tmdbReviewsEnabled.value
     }
 
     private fun supportsComments(meta: Meta?): Boolean {
@@ -1665,13 +1676,34 @@ class MetaDetailsViewModel @Inject constructor(
                 fallbackItemType = itemType
             )
         }.getOrNull()
+        val weTrakrRating = runCatching {
+            weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
+        }.getOrNull()
+        val mergedRatings = when {
+            ratingsResult?.ratings != null && weTrakrRating != null -> ratingsResult.ratings.copy(wetrakr = weTrakrRating)
+            ratingsResult?.ratings != null -> ratingsResult.ratings
+            weTrakrRating != null -> com.nuvio.tv.domain.model.MDBListRatings(wetrakr = weTrakrRating)
+            else -> null
+        }
 
         _uiState.update { state ->
             state.copy(
-                mdbListRatings = ratingsResult?.ratings,
+                mdbListRatings = mergedRatings,
                 mdbListRatingOrder = settings.enabledRatingOrder(),
                 isMdbListRatingsActive = isMdbListActive
             )
+        }
+    }
+
+    private suspend fun attachWeTrakrCommunityRating(meta: Meta) {
+        val weTrakrRating = runCatching {
+            weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
+        }.getOrNull() ?: return
+        _uiState.update { state ->
+            if (state.meta?.id != meta.id) return@update state
+            val updated = state.mdbListRatings?.copy(wetrakr = weTrakrRating)
+                ?: com.nuvio.tv.domain.model.MDBListRatings(wetrakr = weTrakrRating)
+            state.copy(mdbListRatings = updated)
         }
     }
 

@@ -20,6 +20,7 @@ object CustomTrackingKeys {
     private const val KEY_CUSTOM_SIMKL_CLIENT_ID = "custom_simkl_client_id"
     private const val KEY_INCLUDE_NUVIO_LIBRARY = "include_nuvio_library_with_tracker"
     private const val KEY_TMDB_REVIEWS = "tmdb_reviews_enabled"
+    private const val KEY_WETRAKR_COMMENTS = "wetrakr_comments_enabled"
 
     @Volatile
     private var appContext: Context? = null
@@ -42,6 +43,9 @@ object CustomTrackingKeys {
     private val _tmdbReviewsEnabled = MutableStateFlow(true)
     val tmdbReviewsEnabled: StateFlow<Boolean> = _tmdbReviewsEnabled.asStateFlow()
 
+    private val _wetrakrCommentsEnabled = MutableStateFlow(true)
+    val wetrakrCommentsEnabled: StateFlow<Boolean> = _wetrakrCommentsEnabled.asStateFlow()
+
     fun init(context: Context? = null) {
         if (context != null && appContext == null) {
             appContext = context.applicationContext
@@ -54,8 +58,9 @@ object CustomTrackingKeys {
             _publicTraktCommentsEnabled.value = prefs.getBoolean(KEY_PUBLIC_TRAKT_COMMENTS, true)
             _customTraktClientId.value = prefs.getString(KEY_CUSTOM_TRAKT_CLIENT_ID, "").orEmpty().trim()
             _customSimklClientId.value = prefs.getString(KEY_CUSTOM_SIMKL_CLIENT_ID, "").orEmpty().trim()
-            _includeNuvioLibraryWithTracker.value = prefs.getBoolean(KEY_INCLUDE_NUVIO_LIBRARY, false)
+            _includeNuvioLibraryWithTracker.value = false
             _tmdbReviewsEnabled.value = prefs.getBoolean(KEY_TMDB_REVIEWS, true)
+            _wetrakrCommentsEnabled.value = prefs.getBoolean(KEY_WETRAKR_COMMENTS, true)
             initialized = true
         }
     }
@@ -100,6 +105,12 @@ object CustomTrackingKeys {
         init(context)
         prefs(context).edit().putBoolean(KEY_TMDB_REVIEWS, enabled).apply()
         _tmdbReviewsEnabled.value = enabled
+    }
+
+    fun setWetrakrCommentsEnabled(context: Context, enabled: Boolean) {
+        init(context)
+        prefs(context).edit().putBoolean(KEY_WETRAKR_COMMENTS, enabled).apply()
+        _wetrakrCommentsEnabled.value = enabled
     }
 
     private fun prefs(context: Context): SharedPreferences =

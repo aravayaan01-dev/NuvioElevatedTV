@@ -119,9 +119,8 @@ fun TrackingSettingsContent(
         true
     }
     val publicTraktCommentsEnabled by CustomTrackingKeys.publicTraktCommentsEnabled.collectAsStateWithLifecycle()
-    val tmdbReviewsEnabled by CustomTrackingKeys.tmdbReviewsEnabled.collectAsStateWithLifecycle()
+    val wetrakrCommentsEnabled by CustomTrackingKeys.wetrakrCommentsEnabled.collectAsStateWithLifecycle()
     val customTraktClientId by CustomTrackingKeys.customTraktClientId.collectAsStateWithLifecycle()
-    val includeNuvioLibraryWithTracker by CustomTrackingKeys.includeNuvioLibraryWithTracker.collectAsStateWithLifecycle()
     val traktState by traktViewModel.uiState.collectAsStateWithLifecycle()
     val simklState by simklViewModel.uiState.collectAsStateWithLifecycle()
     val mdbListState by mdbListViewModel.uiState.collectAsStateWithLifecycle()
@@ -316,13 +315,12 @@ fun TrackingSettingsContent(
         onPublicTraktCommentsChanged = { enabled ->
             CustomTrackingKeys.setPublicTraktCommentsEnabled(context, enabled)
         },
-        tmdbReviewsEnabled = tmdbReviewsEnabled,
-        onTmdbReviewsChanged = { enabled ->
-            CustomTrackingKeys.setTmdbReviewsEnabled(context, enabled)
+        wetrakrCommentsEnabled = wetrakrCommentsEnabled,
+        onWetrakrCommentsChanged = { enabled ->
+            CustomTrackingKeys.setWetrakrCommentsEnabled(context, enabled)
         },
         customTraktClientId = customTraktClientId,
-        onTraktClientIdClick = { showTraktClientIdDialog = true },
-        includeNuvioLibraryWithTracker = includeNuvioLibraryWithTracker
+        onTraktClientIdClick = { showTraktClientIdDialog = true }
     )
 
     when (activeProvider) {
@@ -464,27 +462,19 @@ fun TrackingSettingsContent(
         val libraryOptions = buildList {
             add(LibrarySourceChoice(LibrarySourceMode.LOCAL, includeNuvioLibrary = false))
             if (LibrarySourceMode.TRAKT in trackingState.availableLibrarySourceModes) {
-                add(LibrarySourceChoice(LibrarySourceMode.TRAKT, includeNuvioLibrary = true))
                 add(LibrarySourceChoice(LibrarySourceMode.TRAKT, includeNuvioLibrary = false))
             }
             if (LibrarySourceMode.SIMKL in trackingState.availableLibrarySourceModes) {
-                add(LibrarySourceChoice(LibrarySourceMode.SIMKL, includeNuvioLibrary = true))
                 add(LibrarySourceChoice(LibrarySourceMode.SIMKL, includeNuvioLibrary = false))
             }
             if (LibrarySourceMode.MDBLIST in trackingState.availableLibrarySourceModes) {
-                add(LibrarySourceChoice(LibrarySourceMode.MDBLIST, includeNuvioLibrary = true))
                 add(LibrarySourceChoice(LibrarySourceMode.MDBLIST, includeNuvioLibrary = false))
             }
             if (LibrarySourceMode.WETRAKR in trackingState.availableLibrarySourceModes) {
-                add(LibrarySourceChoice(LibrarySourceMode.WETRAKR, includeNuvioLibrary = true))
                 add(LibrarySourceChoice(LibrarySourceMode.WETRAKR, includeNuvioLibrary = false))
             }
         }
-        val selectedChoice = if (trackingState.librarySourceMode == LibrarySourceMode.LOCAL) {
-            LibrarySourceChoice(LibrarySourceMode.LOCAL, includeNuvioLibrary = false)
-        } else {
-            LibrarySourceChoice(trackingState.librarySourceMode, includeNuvioLibraryWithTracker)
-        }
+        val selectedChoice = LibrarySourceChoice(trackingState.librarySourceMode, includeNuvioLibrary = false)
         SettingsSingleChoiceDialog(
             title = stringResource(R.string.trakt_library_source_dialog_title),
             subtitle = stringResource(R.string.tracking_library_source_dialog_subtitle),
@@ -727,11 +717,10 @@ internal fun TrackingSettingsOverview(
     onRatingsClick: () -> Unit = {},
     publicTraktCommentsEnabled: Boolean = true,
     onPublicTraktCommentsChanged: (Boolean) -> Unit = {},
-    tmdbReviewsEnabled: Boolean = true,
-    onTmdbReviewsChanged: (Boolean) -> Unit = {},
+    wetrakrCommentsEnabled: Boolean = true,
+    onWetrakrCommentsChanged: (Boolean) -> Unit = {},
     customTraktClientId: String = "",
-    onTraktClientIdClick: () -> Unit = {},
-    includeNuvioLibraryWithTracker: Boolean = false
+    onTraktClientIdClick: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val traktPresentation = traktConnectionPresentation(traktState)
@@ -830,8 +819,7 @@ internal fun TrackingSettingsOverview(
                             value = librarySourceChoiceLabel(
                                 LibrarySourceChoice(
                                     mode = trackingState.librarySourceMode,
-                                    includeNuvioLibrary = includeNuvioLibraryWithTracker &&
-                                        trackingState.librarySourceMode != LibrarySourceMode.LOCAL
+                                    includeNuvioLibrary = false
                                 )
                             ),
                             enabled = trackingState.isReady,
@@ -889,12 +877,12 @@ internal fun TrackingSettingsOverview(
                             modifier = Modifier.testTag(TrackingSettingsTestTags.PUBLIC_TRAKT_COMMENTS)
                         )
                         SettingsToggleRow(
-                            title = "TMDB reviews",
-                            subtitle = "Show TMDB reviews alongside Trakt comments (changes header to just Comments).",
-                            checked = tmdbReviewsEnabled,
+                            title = "WeTrakr comments",
+                            subtitle = "Show WeTrakr comments (including imported Letterboxd, TV Time, and Trakt comments) on Details pages with spoiler warnings.",
+                            checked = wetrakrCommentsEnabled,
                             enabled = true,
-                            onToggle = { onTmdbReviewsChanged(!tmdbReviewsEnabled) },
-                            modifier = Modifier.testTag(TrackingSettingsTestTags.TMDB_REVIEWS)
+                            onToggle = { onWetrakrCommentsChanged(!wetrakrCommentsEnabled) },
+                            modifier = Modifier.testTag("tracking_wetrakr_comments")
                         )
                         SettingsActionRow(
                             title = "Trakt Client ID (1-slot multi-device)",

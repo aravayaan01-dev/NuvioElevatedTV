@@ -12,6 +12,40 @@ class WeTrakrApiClient(
         quotas[limitKey(state.scope, state.user)]
     }
 
+    suspend fun getOptionalAuth(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        scope: WeTrakrAuthScope = store.scope(),
+        acceptedStatuses: Set<Int> = emptySet()
+    ): WeTrakrHttpResponse {
+        val token = runCatching { auth.authorization(scope).tokens.accessToken }.getOrNull()
+        val request = WeTrakrHttpRequest(
+            method = WeTrakrHttpMethod.GET,
+            path = path,
+            query = query,
+            body = null,
+            accessToken = token,
+            limitKey = limitKey(scope, store.state.value.user)
+        )
+        val response = http.execute(request, checkScope = { })
+        if (response.status == 401 && token != null) {
+            val retryToken = runCatching { auth.authorization(scope, token).tokens.accessToken }.getOrNull()
+            val retryRequest = WeTrakrHttpRequest(
+                method = WeTrakrHttpMethod.GET,
+                path = path,
+                query = query,
+                body = null,
+                accessToken = retryToken,
+                limitKey = request.limitKey
+            )
+            val retry = http.execute(retryRequest, checkScope = { })
+            if (retry.status in 200..299 || retry.status in acceptedStatuses) return retry
+            throw WeTrakrApiException(retry.status, retry.errorCode())
+        }
+        if (response.status in 200..299 || response.status in acceptedStatuses) return response
+        throw WeTrakrApiException(response.status, response.errorCode())
+    }
+
     suspend fun get(
         path: String,
         query: Map<String, String> = emptyMap(),

@@ -9,6 +9,7 @@ data class MDBListRatings(
     val audience: Double? = null,
     val metacritic: Double? = null,
     val mal: Double? = null,
+    val wetrakr: Double? = null,
     val tomatoesCertified: Boolean = false,
     val audienceCertified: Boolean = false
 ) {
@@ -29,7 +30,7 @@ data class MDBListRatings(
         }
 
     fun isEmpty(): Boolean = trakt == null && imdb == null && tmdb == null &&
-        letterboxd == null && tomatoes == null && audience == null && metacritic == null && mal == null
+        letterboxd == null && tomatoes == null && audience == null && metacritic == null && mal == null && wetrakr == null
 }
 
 enum class RottenTomatoesStatus {

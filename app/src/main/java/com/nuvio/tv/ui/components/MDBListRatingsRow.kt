@@ -30,8 +30,11 @@ fun MDBListRatingsRow(
     iconSize: Dp = NuvioTheme.spacing.xl
 ) {
     val orderedProviders = remember(ratings, maxItems, order) {
-        order.filter { provider -> getRatingValue(ratings, provider) != null }
-            .take(maxItems)
+        val base = order.filter { provider -> getRatingValue(ratings, provider) != null }.toMutableList()
+        if (ratings.wetrakr != null && "wetrakr" !in base) {
+            base.add("wetrakr")
+        }
+        base.take(maxItems)
     }
 
     Row(
@@ -72,6 +75,7 @@ private fun RatingBadge(
             "tmdb" -> R.raw.mdblist_tmdb
             "letterboxd" -> R.raw.mdblist_letterboxd
             "mal" -> R.raw.mdblist_mal
+            "wetrakr" -> R.raw.wetrakr_we_yellow
             "tomatoes" -> when (ratings.tomatoesStatus) {
                 RottenTomatoesStatus.CERTIFIED_FRESH -> R.raw.mdblist_tomatoes_certified
                 RottenTomatoesStatus.ROTTEN -> R.raw.mdblist_tomatoes_rotten
@@ -88,7 +92,7 @@ private fun RatingBadge(
         AsyncImage(
             model = model,
             contentDescription = null,
-            modifier = Modifier.size(if (provider == "imdb") iconSize else squareIconSize),
+            modifier = Modifier.size(if (provider == "imdb" || provider == "wetrakr") iconSize else squareIconSize),
             contentScale = ContentScale.Fit
         )
         Text(
@@ -108,12 +112,13 @@ private fun getRatingValue(ratings: MDBListRatings, provider: String): Double? =
     "audience" -> ratings.audience
     "metacritic" -> ratings.metacritic
     "mal" -> ratings.mal
+    "wetrakr" -> ratings.wetrakr
     else -> null
 }
 
 private fun formatMDBListRating(provider: String, rating: Double): String {
     return when (provider) {
-        "imdb", "tmdb", "letterboxd" -> String.format("%.1f", rating)
+        "imdb", "tmdb", "letterboxd", "wetrakr" -> String.format("%.1f", rating)
         else -> {
             if (rating % 1.0 == 0.0) rating.toInt().toString() else String.format("%.1f", rating)
         }

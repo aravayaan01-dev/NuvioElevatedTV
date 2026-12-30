@@ -270,8 +270,8 @@ fun TmdbSettingsContent(
 
                 item(key = "tmdb_reviews") {
                     SettingsToggleRow(
-                        title = "TMDB reviews",
-                        subtitle = "Show TMDB reviews alongside Trakt comments on Details pages.",
+                        title = "TMDB Reviews",
+                        subtitle = "Show TMDB reviews in the Comments section on Details pages.",
                         checked = tmdbReviewsEnabled,
                         enabled = true,
                         onToggle = {

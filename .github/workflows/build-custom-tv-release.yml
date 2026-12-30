@@ -98,6 +98,7 @@ jobs:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
           MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
           SEEKR_API_KEY: ${{ secrets.SEEKR_API_KEY }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
@@ -114,6 +115,7 @@ jobs:
           if [ -n "$TRAKT_CLIENT_ID" ]; then echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID" >> local.properties; fi
           if [ -n "$SIMKL_CLIENT_ID" ]; then echo "SIMKL_CLIENT_ID=$SIMKL_CLIENT_ID" >> local.properties; fi
           if [ -n "$TMDB_API_KEY" ]; then echo "TMDB_API_KEY=$TMDB_API_KEY" >> local.properties; fi
+          if [ -n "$MDBLIST_CLIENT_ID" ]; then echo "MDBLIST_CLIENT_ID=$MDBLIST_CLIENT_ID" >> local.properties; fi
           if [ -n "$MDBLIST_API_KEY" ]; then echo "MDBLIST_API_KEY=$MDBLIST_API_KEY" >> local.properties; fi
           if [ -n "$SEEKR_API_KEY" ]; then echo "SEEKR_API_KEY=$SEEKR_API_KEY" >> local.properties; fi
           if [ -n "$WETRAKR_CLIENT_ID" ]; then echo "WETRAKR_CLIENT_ID=$WETRAKR_CLIENT_ID" >> local.properties; fi

@@ -30,11 +30,7 @@ fun MDBListRatingsRow(
     iconSize: Dp = NuvioTheme.spacing.xl
 ) {
     val orderedProviders = remember(ratings, maxItems, order) {
-        val base = order.filter { provider -> getRatingValue(ratings, provider) != null }.toMutableList()
-        if (ratings.wetrakr != null && "wetrakr" !in base) {
-            base.add("wetrakr")
-        }
-        base.take(maxItems)
+        order.filter { provider -> getRatingValue(ratings, provider) != null }.take(maxItems)
     }
 
     Row(

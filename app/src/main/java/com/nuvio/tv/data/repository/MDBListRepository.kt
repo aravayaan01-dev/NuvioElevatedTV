@@ -118,6 +118,7 @@ class MDBListRepository internal constructor(
             audience = allRatings.audience.takeIf { showAudience },
             metacritic = allRatings.metacritic.takeIf { showMetacritic },
             mal = allRatings.mal.takeIf { showMal },
+            wetrakr = allRatings.wetrakr.takeIf { showWeTrakr },
             tomatoesCertified = showTomatoes && allRatings.tomatoesCertified,
             audienceCertified = showAudience && allRatings.audienceCertified
         ).takeUnless { it.isEmpty() } ?: return null

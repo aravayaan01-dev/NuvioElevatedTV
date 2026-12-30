@@ -1676,9 +1676,13 @@ class MetaDetailsViewModel @Inject constructor(
                 fallbackItemType = itemType
             )
         }.getOrNull()
-        val weTrakrRating = runCatching {
-            weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
-        }.getOrNull()
+        val weTrakrRating = if (settings.enabled && settings.showWeTrakr) {
+            runCatching {
+                weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
+            }.getOrNull()
+        } else {
+            null
+        }
         val mergedRatings = when {
             ratingsResult?.ratings != null && weTrakrRating != null -> ratingsResult.ratings.copy(wetrakr = weTrakrRating)
             ratingsResult?.ratings != null -> ratingsResult.ratings
@@ -1696,6 +1700,8 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private suspend fun attachWeTrakrCommunityRating(meta: Meta) {
+        val settings = mdbListSettingsDataStore.settings.first()
+        if (!settings.enabled || !settings.showWeTrakr) return
         val weTrakrRating = runCatching {
             weTrakrCommunityService.getCommunityRating(meta = meta, fallbackItemId = itemId)
         }.getOrNull() ?: return
@@ -1703,7 +1709,10 @@ class MetaDetailsViewModel @Inject constructor(
             if (state.meta?.id != meta.id) return@update state
             val updated = state.mdbListRatings?.copy(wetrakr = weTrakrRating)
                 ?: com.nuvio.tv.domain.model.MDBListRatings(wetrakr = weTrakrRating)
-            state.copy(mdbListRatings = updated)
+            state.copy(
+                mdbListRatings = updated,
+                mdbListRatingOrder = settings.enabledRatingOrder()
+            )
         }
     }
 

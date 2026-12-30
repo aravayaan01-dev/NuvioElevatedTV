@@ -249,6 +249,7 @@ internal fun MDBListSettingsBody(
                     val toggleEvent = toggleEventForProvider(item.provider, !item.checked)
                     RatingOrderRow(
                         title = ratingProviderLabel(item.provider),
+                        subtitle = ratingProviderSubtitle(item.provider),
                         checked = item.checked,
                         enabled = item.enabled,
                         isMoving = isMoving,
@@ -407,6 +408,7 @@ private fun maskApiKey(key: String, notSetLabel: String): String {
 @Composable
 private fun RatingOrderRow(
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     enabled: Boolean,
     isMoving: Boolean,
@@ -461,14 +463,26 @@ private fun RatingOrderRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = NuvioTheme.colors.TextPrimary.copy(alpha = contentAlpha),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
 
@@ -574,7 +588,13 @@ private fun ratingProviderLabel(provider: String): String = when (provider) {
     "letterboxd" -> "Letterboxd"
     "metacritic" -> "Metacritic"
     "mal" -> "MyAnimeList"
+    "wetrakr" -> "WeTrakr"
     else -> provider.replaceFirstChar { it.uppercase() }
+}
+
+private fun ratingProviderSubtitle(provider: String): String? = when (provider) {
+    "wetrakr" -> "From WeTrakr integration"
+    else -> null
 }
 
 private fun isRatingProviderEnabled(state: MDBListSettingsUiState, provider: String): Boolean = when (provider) {
@@ -586,6 +606,7 @@ private fun isRatingProviderEnabled(state: MDBListSettingsUiState, provider: Str
     "letterboxd" -> state.showLetterboxd
     "metacritic" -> state.showMetacritic
     "mal" -> state.showMal
+    "wetrakr" -> state.showWeTrakr
     else -> false
 }
 
@@ -598,5 +619,6 @@ private fun toggleEventForProvider(provider: String, enabled: Boolean): MDBListS
     "letterboxd" -> MDBListSettingsEvent.ToggleLetterboxd(enabled)
     "metacritic" -> MDBListSettingsEvent.ToggleMetacritic(enabled)
     "mal" -> MDBListSettingsEvent.ToggleMal(enabled)
+    "wetrakr" -> MDBListSettingsEvent.ToggleWeTrakr(enabled)
     else -> null
 }

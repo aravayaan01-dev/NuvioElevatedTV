@@ -34,6 +34,7 @@ class MDBListSettingsDataStore @Inject constructor(
     private val showAudienceKey = booleanPreferencesKey("mdblist_show_audience")
     private val showMetacriticKey = booleanPreferencesKey("mdblist_show_metacritic")
     private val showMalKey = booleanPreferencesKey("mdblist_show_mal")
+    private val showWeTrakrKey = booleanPreferencesKey("mdblist_show_wetrakr")
     private val showOnHeroKey = booleanPreferencesKey("mdblist_show_on_hero")
     private val ratingOrderKey = stringPreferencesKey("mdblist_rating_order")
 
@@ -50,9 +51,9 @@ class MDBListSettingsDataStore @Inject constructor(
                 showAudience = prefs[showAudienceKey] ?: true,
                 showMetacritic = prefs[showMetacriticKey] ?: true,
                 showMal = prefs[showMalKey] ?: true,
+                showWeTrakr = prefs[showWeTrakrKey] ?: true,
                 showOnHero = prefs[showOnHeroKey] ?: false,
-                ratingOrder = prefs[ratingOrderKey]?.split(",")?.filter { it.isNotBlank() }
-                    ?: MDBListSettings.DEFAULT_RATING_ORDER
+                ratingOrder = normalizeRatingOrder(prefs[ratingOrderKey])
             )
         }
     }
@@ -97,11 +98,35 @@ class MDBListSettingsDataStore @Inject constructor(
         store().edit { it[showMalKey] = enabled }
     }
 
+    suspend fun setShowWeTrakr(enabled: Boolean) {
+        store().edit { it[showWeTrakrKey] = enabled }
+    }
+
     suspend fun setShowOnHero(enabled: Boolean) {
         store().edit { it[showOnHeroKey] = enabled }
     }
 
     suspend fun setRatingOrder(order: List<String>) {
         store().edit { it[ratingOrderKey] = order.joinToString(",") }
+    }
+
+    private fun normalizeRatingOrder(raw: String?): List<String> {
+        val defaults = MDBListSettings.DEFAULT_RATING_ORDER
+        if (raw.isNullOrBlank()) return defaults
+        val valid = defaults.toSet()
+        val seen = LinkedHashSet<String>()
+        val result = ArrayList<String>(defaults.size)
+        for (part in raw.split(",")) {
+            val key = part.trim()
+            if (key in valid && seen.add(key)) {
+                result.add(key)
+            }
+        }
+        for (key in defaults) {
+            if (seen.add(key)) {
+                result.add(key)
+            }
+        }
+        return result
     }
 }
